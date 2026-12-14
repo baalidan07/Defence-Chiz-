@@ -233,7 +233,7 @@
             <p id="heroSubtitle" class="text-sub text-sm sm:text-base max-w-2xl leading-relaxed">Your dedicated Defence Command Center for CDS 1 2027 Kilo Batch. Upload your recorded lectures, arrange them subject-wise with chapter order &amp; revision notes, and track every hour toward the Uniform.</p>
 
             <div class="flex flex-wrap items-center gap-3 pt-2">
-              <a href="#kilo-hub" onclick="document.getElementById('kilo-hub').classList.remove('hidden')" class="px-5 py-3 rounded-xl bg-acc text-slate-950 font-extrabold text-sm inline-flex items-center gap-2 shadow-xl transition">
+              <a style="display:none" href="#kilo-hub" onclick="document.getElementById('kilo-hub').classList.remove('hidden')" class="px-5 py-3 rounded-xl bg-acc text-slate-950 font-extrabold text-sm inline-flex items-center gap-2 shadow-xl transition">
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="folder-kanban" class="lucide lucide-folder-kanban w-4 h-4"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"></path><path d="M8 10v4"></path><path d="M12 10v2"></path><path d="M16 10v6"></path></svg> Open Kilo Batch Videos
               </a>
               <button id="heroUploadBtn" class="admin-only px-5 py-3 rounded-xl border border-tac bg-main/80 hover:bg-card text-white font-bold text-sm inline-flex items-center gap-2 transition cursor-pointer">
@@ -246,7 +246,7 @@
           </div>
 
           <!-- Tactical Readiness Card -->
-          <div class="lg:col-span-5">
+          <div class="hidden lg:col-span-5">
             <div class="bg-main/85 backdrop-blur-md border border-tac rounded-2xl p-5 shadow-2xl space-y-4">
               <div class="flex items-center justify-between border-b border-tac pb-3">
                 <div class="flex items-center gap-2.5">
