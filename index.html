@@ -3533,6 +3533,76 @@ header > div:first-child > div:last-child {
       if (window.location.hash === '#admin') {
         openAdminLoginModal();
       }
+      window._kiloBatchMode = 'ota';
+const origRenderSubjects = renderSubjects;
+const origRenderBatches = renderBatches;
+
+function ensureMathSubjects() {
+  if (!state.subjects.some((s) => s.batch === 'math')) {
+    state.subjects.push(
+      { id: 'math-arithmetic', batch: 'math', name: 'Arithmetic & Number System', icon: 'calculator', description: 'Percentage, Profit-Loss, Ratio, Time & Work, Number System' },
+      { id: 'math-algebra', batch: 'math', name: 'Algebra & Trigonometry', icon: 'sigma', description: 'Identities, Quadratics, Heights & Distances, Trig Ratios' },
+      { id: 'math-geometry', batch: 'math', name: 'Geometry & Mensuration', icon: 'triangle', description: 'Lines, Triangles, Circles, 2D & 3D Mensuration' }
+    );
+    saveState();
+  }
+}
+
+window.openBatchSection = function (mode) {
+  window._kiloBatchMode = mode;
+  if (mode === 'math') ensureMathSubjects();
+  const matching = state.subjects.filter((s) => (s.batch || 'ota') === mode);
+  if (matching.length && !matching.some((s) => s.id === state.activeSubjectId)) {
+    state.activeSubjectId = matching[0].id;
+  }
+  const heading = document.querySelector('#kilo-hub h2');
+  if (heading) {
+    heading.textContent = mode === 'math'
+      ? 'Kilo Math Batch — Subject Sections & Video Library'
+      : 'Kilo OTA Batch — Subject Sections & Video Library';
+  }
+  renderAll();
+  if (typeof window.openKiloPage === 'function') window.openKiloPage();
+};
+
+renderSubjects = function () {
+  origRenderSubjects();
+  const allowed = new Set(
+    state.subjects.filter((s) => (s.batch || 'ota') === window._kiloBatchMode).map((s) => s.id)
+  );
+  document.querySelectorAll('#subjectsGrid button[data-select-subject]').forEach((btn) => {
+    btn.style.display = allowed.has(btn.getAttribute('data-select-subject')) ? '' : 'none';
+  });
+};
+
+renderBatches = function () {
+  origRenderBatches();
+  document.querySelectorAll('#batchesGrid > div').forEach((card) => {
+    const title = (card.querySelector('h3')?.textContent || '').toUpperCase();
+    const btn = card.querySelector('a[href="#kilo-hub"], button[data-open-kilo-hub]');
+    if (btn) {
+      const mode = title.includes('MATH') ? 'math' : 'ota';
+      btn.removeAttribute('onclick');
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        window.openBatchSection(mode);
+      });
+    }
+  });
+};
+
+document.getElementById('subjectForm').addEventListener('submit', () => {
+  setTimeout(() => {
+    const last = state.subjects[state.subjects.length - 1];
+    if (last && !last.batch) {
+      last.batch = window._kiloBatchMode;
+      saveState();
+      renderAll();
+    }
+  }, 50);
+});
+
+renderAll();
     })();
     window.openKiloPage = function () {
   ['home', 'live-batches', 'why-us'].forEach(function (id) {
