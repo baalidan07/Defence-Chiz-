@@ -3643,8 +3643,8 @@ document.getElementById('subjectForm').addEventListener('submit', () => {
 });
 
 renderAll();
-      const AUTH_DB_URL = 'https://ragda-journey-default-rtdb.asia-southeast1.firebasedatabase.app';
-const USER_SESSION_KEY = 'ragda_logged_in_user_v1';
+     const USER_SESSION_KEY = 'ragda_logged_in_user_v1';
+state.config.adminPin = 'CDSRAGDA07';
 
 async function hashPass(str) {
   try {
@@ -3691,33 +3691,34 @@ document.getElementById('signupForm').addEventListener('submit', async (e) => {
   const phone = document.getElementById('regPhone').value.trim();
   const email = document.getElementById('regEmail').value.trim().toLowerCase();
   const passHash = await hashPass(document.getElementById('regPass').value);
-  const key = email.replace(/[^a-z0-9]/g, '_');
 
   try {
-    const check = await fetch(`${AUTH_DB_URL}/ragda_users/${key}.json`);
-    if (await check.json()) return showAuthMsg('Email already registered. Please Log In.');
-    const userObj = { name, phone, email, passHash, joinedAt: new Date().toLocaleString() };
-    await fetch(`${AUTH_DB_URL}/ragda_users/${key}.json`, {
-      method: 'PUT',
+    const res = await fetch('/api/signup', {
+      method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(userObj)
+      body: JSON.stringify({ name, phone, email, passHash })
     });
+    const data = await res.json();
+    if (!res.ok) return showAuthMsg(data.error || 'Signup failed.');
     try { localStorage.setItem(USER_SESSION_KEY, JSON.stringify({ name, email })); } catch (err) {}
     document.getElementById('authGateModal').classList.add('hidden');
     showToast(`Welcome, ${name}!`);
-  } catch (err) { showAuthMsg('Network error. Check Firebase URL.'); }
+  } catch (err) { showAuthMsg('Network error. Try again.'); }
 });
 
 document.getElementById('loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const email = document.getElementById('loginEmail').value.trim().toLowerCase();
   const passHash = await hashPass(document.getElementById('loginPass').value);
-  const key = email.replace(/[^a-z0-9]/g, '_');
 
   try {
-    const res = await fetch(`${AUTH_DB_URL}/ragda_users/${key}.json`);
+    const res = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, passHash })
+    });
     const u = await res.json();
-    if (!u || u.passHash !== passHash) return showAuthMsg('Invalid email or password.');
+    if (!res.ok) return showAuthMsg(u.error || 'Invalid email or password.');
     try { localStorage.setItem(USER_SESSION_KEY, JSON.stringify({ name: u.name, email: u.email })); } catch (err) {}
     document.getElementById('authGateModal').classList.add('hidden');
     showToast(`Welcome back, ${u.name}!`);
@@ -3726,9 +3727,11 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
 
 async function loadAdminUsers() {
   const box = document.getElementById('adminUsersList');
-  if (!AUTH_DB_URL.startsWith('https://')) { box.innerHTML = '<p class="text-red-400">Add your Firebase URL first.</p>'; return; }
   try {
-    const res = await fetch(`${AUTH_DB_URL}/ragda_users.json`);
+    const res = await fetch('/api/admin/users', {
+      headers: { 'x-admin-pin': state.config.adminPin || 'CDSRAGDA07' }
+    });
+    if (!res.ok) { box.innerHTML = '<p class="text-red-400">Unauthorized or missing secret.</p>'; return; }
     const data = (await res.json()) || {};
     const users = Object.entries(data);
     document.getElementById('adminUserCount').textContent = String(users.length);
@@ -3744,7 +3747,11 @@ async function loadAdminUsers() {
     `).join('');
     box.querySelectorAll('[data-del-user]').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        await fetch(`${AUTH_DB_URL}/ragda_users/${btn.getAttribute('data-del-user')}.json`, { method: 'DELETE' });
+        await fetch('/api/admin/users', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json', 'x-admin-pin': state.config.adminPin || 'CDSRAGDA07' },
+          body: JSON.stringify({ key: btn.getAttribute('data-del-user') })
+        });
         loadAdminUsers();
         showToast('User removed');
       });
