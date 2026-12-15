@@ -3857,5 +3857,80 @@ document.querySelectorAll('a[href="#home"], a[href="#live-batches"], a[href="#wh
   syncProfileUI();
   setInterval(syncProfileUI, 800);
 })();
+<script>
+(function () {
+  const KEY = 'ragda_logged_in_user_v1';
+  const wrap = document.createElement('div');
+  wrap.id = 'studentProfileWrap';
+  wrap.innerHTML = `
+    <button id="studentProfileBtn" type="button" title="Student Profile"
+      class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900/95 border border-yellow-500/40 text-yellow-400 hover:bg-slate-800 shadow-lg text-xs font-semibold cursor-pointer">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z"/>
+      </svg>
+      <span id="studentProfileShort">Profile</span>
+    </button>
+    <div id="studentProfileCard" class="hidden absolute right-0 top-full mt-2 z-50 w-64 rounded-xl bg-slate-900/95 border border-yellow-500/30 p-4 shadow-2xl text-left text-xs text-slate-200">
+      <div class="text-yellow-400 font-bold text-sm mb-2">Student Details</div>
+      <div class="space-y-1.5 mb-3">
+        <div><span class="text-slate-400">Name:</span> <span id="spName" class="font-medium text-white"></span></div>
+        <div><span class="text-slate-400">Email:</span> <span id="spEmail" class="font-medium text-white break-all"></span></div>
+      </div>
+      <button id="studentLogoutBtn" type="button"
+        class="w-full py-2 rounded-lg bg-red-600/90 hover:bg-red-500 text-white font-bold text-xs cursor-pointer">
+        Log Out
+      </button>
+    </div>
+  `;
+
+  const cartBtn = document.getElementById('openCartBtn');
+  if (cartBtn && cartBtn.parentNode) {
+    wrap.className = 'relative hidden';
+    cartBtn.parentNode.insertBefore(wrap, cartBtn.nextSibling);
+  } else {
+    wrap.className = 'fixed top-3 right-4 z-40 hidden';
+    document.body.appendChild(wrap);
+  }
+
+  const btn = document.getElementById('studentProfileBtn');
+  const card = document.getElementById('studentProfileCard');
+  const spName = document.getElementById('spName');
+  const spEmail = document.getElementById('spEmail');
+  const spShort = document.getElementById('studentProfileShort');
+
+  function syncProfileUI() {
+    let user = null;
+    try { user = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+    if (user && user.email && window.location.hash !== '#admin') {
+      wrap.classList.remove('hidden');
+      spName.textContent = user.name || 'Student';
+      spEmail.textContent = user.email;
+      spShort.textContent = (user.name || 'Profile').split(' ')[0];
+    } else {
+      wrap.classList.add('hidden');
+      card.classList.add('hidden');
+    }
+  }
+
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    card.classList.toggle('hidden');
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!wrap.contains(e.target)) card.classList.add('hidden');
+  });
+
+  document.getElementById('studentLogoutBtn').addEventListener('click', () => {
+    try { localStorage.removeItem(KEY); } catch (e) {}
+    card.classList.add('hidden');
+    wrap.classList.add('hidden');
+    const modal = document.getElementById('authGateModal');
+    if (modal) modal.classList.remove('hidden');
+  });
+
+  syncProfileUI();
+  setInterval(syncProfileUI, 800);
+})();
 </script>
 </body></html>
