@@ -4529,28 +4529,31 @@ document.querySelectorAll('a[href="#home"], a[href="#live-batches"], a[href="#wh
     }
   });
 
-  // Save passHash into student session on login/signup so server can verify requests
-  ['loginForm', 'signupForm'].forEach((formId) => {
-    const f = document.getElementById(formId);
-    if (!f) return;
-    f.addEventListener('submit', async () => {
-      const passInput = formId === 'loginForm' ? document.getElementById('loginPass') : document.getElementById('regPass');
-      const emailInput = formId === 'loginForm' ? document.getElementById('loginEmail') : document.getElementById('regEmail');
-      if (!passInput || !emailInput) return;
-      try {
-        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(passInput.value));
-        const passHash = Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
-        setTimeout(() => {
-          const cur = getSession();
-          if (cur && cur.email) {
-            cur.passHash = passHash;
-            localStorage.setItem(SESSION_KEY, JSON.stringify(cur));
-            refreshAccessFromServer();
-          }
-        }, 350);
-      } catch (e) {}
-    }, true);
-  });
+// Save passHash into student session on login/signup so server can verify requests
+     let latestTypedPassHash = '';
+     ['loginForm', 'signupForm'].forEach((formId) => {
+       const f = document.getElementById(formId);
+       if (!f) return;
+       f.addEventListener('submit', async () => {
+         const passInput = formId === 'loginForm' ? document.getElementById('loginPass') : document.getElementById('regPass');
+         if (!passInput || !passInput.value) return;
+         try {
+           const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(passInput.value));
+           latestTypedPassHash = Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+         } catch (e) {
+           latestTypedPassHash = passInput.value;
+         }
+       }, true);
+     });
+
+     setInterval(() => {
+       const cur = getSession();
+       if (cur && cur.email && !cur.passHash && latestTypedPassHash) {
+         cur.passHash = latestTypedPassHash;
+         try { localStorage.setItem(SESSION_KEY, JSON.stringify(cur)); } catch (e) {}
+         refreshAccessFromServer();
+       }
+     }, 300);
 
   // Zero-loophole override on batch & video hub opening
   const origOpenKiloPage = window.openKiloPage;
