@@ -50,6 +50,8 @@
   { id: "vid-1797222853533", subjectId: "sub-1797222387190", batch: "ota", url: "https://drive.google.com/file/d/1idmf25Tv6p3VAfhy8m8Qe2D3tHoqOTKN/view" }
 ];
 
+const USER_PATHS = ['/users', '/ragda_users', '/students', '/ragda_journey_users'];
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -110,13 +112,23 @@ async function fbFetch(fb, path, options = {}) {
   return res.json();
 }
 
+async function findUserRecord(fb, key) {
+  for (const base of USER_PATHS) {
+    const user = await fbFetch(fb, `${base}/${key}`);
+    if (user && user.email) {
+      if (!Array.isArray(user.approvedBatches)) user.approvedBatches = [];
+      return { base, key, user };
+    }
+  }
+  return null;
+}
+
 async function verifyStudent(fb, email, passHash) {
   const key = emailToKey(email);
   if (!key || !passHash) return null;
-  const user = await fbFetch(fb, `/users/${key}`);
-  if (!user || user.passHash !== passHash) return null;
-  if (!Array.isArray(user.approvedBatches)) user.approvedBatches = [];
-  return { key, user };
+  const rec = await findUserRecord(fb, key);
+  if (!rec || rec.user.passHash !== passHash) return null;
+  return rec;
 }
 
 export default {
@@ -142,7 +154,7 @@ export default {
             return json({ error: 'All fields are required.' }, 400);
           }
           const key = emailToKey(email);
-          const existing = await fbFetch(fb, `/users/${key}`);
+          const existing = await findUserRecord(fb, key);
           if (existing) {
             return json({ error: 'An account with this email already exists. Please log in.' }, 409);
           }
@@ -162,7 +174,7 @@ export default {
         if (path === '/api/login' && request.method === 'POST') {
           const body = await request.json().catch(() => ({}));
           const rec = await verifyStudent(fb, body.email, body.passHash);
-          if (!rec) return json({ error: 'Invalid email or password.' }, 401);
+          if (!rec) return json({ error: 'Wrong password for this email (or clear autofill & try again).' }, 401);
           return json({
             name: rec.user.name,
             email: rec.user.email,
@@ -237,7 +249,7 @@ export default {
           return json({ ok: true, paymentId, status: 'pending' });
         }
 
-        // 5. PROTECTED LECTURE LINKS (ONLY SERVED AFTER ADMIN APPROVAL OR WITH ADMIN PIN)
+        // 5. PROTECTED LECTURE LINKS
         if (path === '/api/batch/lectures' && request.method === 'POST') {
           const body = await request.json().catch(() => ({}));
           if (isAdmin(request, env)) {
@@ -257,17 +269,19 @@ export default {
         // 6. ADMIN: LIST ALL USERS
         if (path === '/api/admin/users' && request.method === 'GET') {
           if (!isAdmin(request, env)) return json({ error: 'Unauthorized' }, 401);
-          const rawUsers = (await fbFetch(fb, '/users')) || {};
           const users = {};
-          for (const [k, u] of Object.entries(rawUsers)) {
-            if (u && u.email) {
-              users[k] = {
-                name: u.name,
-                phone: u.phone,
-                email: u.email,
-                joinedAt: u.joinedAt || '',
-                approvedBatches: u.approvedBatches || []
-              };
+          for (const base of USER_PATHS) {
+            const rawUsers = (await fbFetch(fb, base)) || {};
+            for (const [k, u] of Object.entries(rawUsers)) {
+              if (u && u.email && !users[k]) {
+                users[k] = {
+                  name: u.name,
+                  phone: u.phone,
+                  email: u.email,
+                  joinedAt: u.joinedAt || '',
+                  approvedBatches: u.approvedBatches || []
+                };
+              }
             }
           }
           return json(users);
@@ -278,7 +292,9 @@ export default {
           if (!isAdmin(request, env)) return json({ error: 'Unauthorized' }, 401);
           const body = await request.json().catch(() => ({}));
           if (body.key) {
-            await fbFetch(fb, `/users/${body.key}`, { method: 'DELETE' });
+            for (const base of USER_PATHS) {
+              await fbFetch(fb, `${base}/${body.key}`, { method: 'DELETE' });
+            }
           }
           return json({ ok: true });
         }
@@ -307,16 +323,16 @@ export default {
           await fbFetch(fb, `/payments/${paymentId}`, { method: 'PUT', body: pay });
 
           const userKey = pay.userKey || emailToKey(pay.email);
-          const user = await fbFetch(fb, `/users/${userKey}`);
-          if (user) {
-            const set = new Set(user.approvedBatches || []);
+          const rec = await findUserRecord(fb, userKey);
+          if (rec) {
+            const set = new Set(rec.user.approvedBatches || []);
             if (action === 'approve') {
               set.add(pay.batchKey);
             } else {
               set.delete(pay.batchKey);
             }
-            user.approvedBatches = Array.from(set);
-            await fbFetch(fb, `/users/${userKey}`, { method: 'PUT', body: user });
+            rec.user.approvedBatches = Array.from(set);
+            await fbFetch(fb, `${rec.base}/${rec.key}`, { method: 'PUT', body: rec.user });
           }
           return json({ ok: true, status: pay.status });
         }
