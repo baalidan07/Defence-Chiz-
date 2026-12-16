@@ -2268,7 +2268,7 @@ header > div:first-child > div:last-child {
         document.getElementById('footerMotto').textContent = c.hindiMotto;
         document.getElementById('heroTaglineBadge').textContent = c.taglineBadge;
         document.getElementById('heroSubtitle').textContent = c.heroSubtitle;
-        document.getElementById('bannerTextDisplay').textContent = c.bannerText;
+        
         document.getElementById('footerEmailDisplay').innerHTML = `<i data-lucide="mail" class="w-3.5 h-3.5 text-acc"></i> ${escapeHtml(c.contactEmail)}`;
 
         // Admin mode badge
@@ -3025,7 +3025,7 @@ header > div:first-child > div:last-child {
       document.getElementById('hubUploadBtn').addEventListener('click', () => openUploadModal(null, state.activeSubjectId));
 
       document.getElementById('openSettingsBtn').addEventListener('click', openControlModal);
-      document.getElementById('openControlQuickBtn').addEventListener('click', openControlModal);
+     
       document.getElementById('heroControlBtn').addEventListener('click', openControlModal);
       function openAdminLoginModal() {
         if (state.config.adminMode) {
