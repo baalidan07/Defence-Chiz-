@@ -1970,6 +1970,16 @@ header > div:first-child > div:last-child {
           </div>
         </div>
 
+        <!-- ADMIN PAYMENT APPROVAL QUEUE -->
+     <div class="space-y-2.5 border-t border-tac pt-4">
+       <div class="flex items-center justify-between">
+         <h4 class="text-xs font-bold text-acc uppercase tracking-wider">Payment Verification Requests (<span id="adminPendingPayCount">0</span> Pending)</h4>
+         <button type="button" id="refreshPaymentsBtn" class="text-xs text-acc hover:underline font-semibold cursor-pointer">Refresh Payments</button>
+       </div>
+       <div id="adminPaymentsList" class="space-y-2.5 max-h-72 overflow-y-auto pr-1 text-xs">
+         <p class="text-mut">Loading payment submissions...</p>
+       </div>
+     </div>
         <div class="space-y-2 border-t border-tac pt-4">
   <div class="flex items-center justify-between">
     <h4 class="text-xs font-bold text-acc uppercase tracking-wider">Registered Students (<span id="adminUserCount">2</span>)</h4>
@@ -2163,6 +2173,80 @@ header > div:first-child > div:last-child {
       </form>
     </div>
   </div>
+  <!-- BATCH PAYMENT & VERIFICATION MODAL -->
+<div id="paymentModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4 overflow-y-auto">
+  <div class="bg-sec border border-tac rounded-2xl w-full max-w-md shadow-2xl overflow-hidden my-auto">
+    <div class="px-5 py-4 border-b border-tac flex items-center justify-between bg-card">
+      <div>
+        <h3 id="payModalBatchTitle" class="font-extrabold text-white text-base">Purchase Batch</h3>
+        <p class="text-xs text-acc font-bold mt-0.5">Payable Fee: <span id="payModalAmount">₹0</span> · Owner Approval Required</p>
+      </div>
+      <button type="button" id="closePaymentModalBtn" class="p-1.5 rounded-lg hover:bg-main text-sub hover:text-white cursor-pointer">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+      </button>
+    </div>
+
+    <div id="paymentPendingNotice" class="hidden p-5 space-y-4 text-center">
+      <div class="w-12 h-12 rounded-2xl bg-acc-soft text-acc flex items-center justify-center mx-auto border border-amber-400/50">
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+      </div>
+      <h4 class="font-extrabold text-white text-base">Payment Proof Under Review</h4>
+      <p class="text-xs text-sub leading-relaxed">
+        Your payment details &amp; screenshot have been sent to the Admin. Batch access will unlock automatically once approved.
+      </p>
+      <div id="pendingPaymentDetailsBox" class="p-3 rounded-xl bg-main border border-tac text-left text-xs text-sub space-y-1"></div>
+      <button type="button" id="resubmitPaymentBtn" class="text-xs text-acc hover:underline font-semibold cursor-pointer">Submit a different payment screenshot</button>
+    </div>
+
+    <form id="paymentProofForm" class="p-5 space-y-3.5 max-h-[82vh] overflow-y-auto">
+      <input type="hidden" id="payBatchKey" value="">
+      <input type="hidden" id="payBatchName" value="">
+      <input type="hidden" id="payBatchPrice" value="0">
+
+      <!-- QR Code Area (Grey for testing) -->
+      <div class="flex flex-col items-center justify-center space-y-1.5">
+        <div id="paymentQrBox" style="width:196px;height:196px;background-color:#4b5563;" class="rounded-xl border-2 border-dashed border-slate-400 flex flex-col items-center justify-center p-3 text-center shadow-inner overflow-hidden">
+          <img id="paymentQrImg" src="" alt="Payment QR Code" class="hidden w-full h-full object-contain rounded-lg">
+          <div id="paymentQrPlaceholder" class="space-y-1.5 text-slate-200">
+            <svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="mx-auto opacity-85"><rect width="5" height="5" x="3" y="3" rx="1"></rect><rect width="5" height="5" x="16" y="3" rx="1"></rect><rect width="5" height="5" x="3" y="16" rx="1"></rect><path d="M21 16h-3a2 2 0 0 0-2 2v3"></path><path d="M21 21v.01"></path><path d="M12 7v3a2 2 0 0 1-2 2H7"></path><path d="M3 12h.01"></path><path d="M12 3h.01"></path><path d="M12 16v.01"></path><path d="M16 12h1"></path><path d="M21 12v.01"></path><path d="M12 21v-1"></path></svg>
+            <div class="text-[11px] font-extrabold tracking-wider uppercase">QR CODE AREA</div>
+            <div class="text-[10px] text-slate-300">(Grey Placeholder for Testing)</div>
+          </div>
+        </div>
+        <p class="text-[11px] text-sub">Scan the QR above to pay, then fill the 2 blanks &amp; upload screenshot below</p>
+      </div>
+
+      <!-- Blank 1: Payer UPI ID -->
+      <div>
+        <label for="payUpiIdInput" class="block text-xs font-semibold text-sub mb-1">1. Payer's UPI ID *</label>
+        <input id="payUpiIdInput" type="text" required placeholder="Enter UPI ID of the person paying (e.g. name@upi)" class="w-full px-3 py-2.5 rounded-lg bg-main border border-tac text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400">
+      </div>
+
+      <!-- Blank 2: Confirm Payer UPI ID / UPI Transaction Ref -->
+      <div>
+        <label for="payUpiConfirmInput" class="block text-xs font-semibold text-sub mb-1">2. Confirm Payer UPI ID / UPI Transaction ID (UTR) *</label>
+        <input id="payUpiConfirmInput" type="text" required placeholder="Re-enter Payer UPI ID or 12-digit UTR number" class="w-full px-3 py-2.5 rounded-lg bg-main border border-tac text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400">
+      </div>
+
+      <!-- Blank 3: Upload Payment Proof / Screenshot -->
+      <div>
+        <label for="payScreenshotInput" class="block text-xs font-semibold text-sub mb-1">3. Upload Proof of Payment / Screenshot *</label>
+        <div id="payScreenshotDrop" class="border-2 border-dashed border-tac rounded-xl p-3.5 text-center bg-main/60 hover:border-amber-400 transition cursor-pointer">
+          <input id="payScreenshotInput" type="file" accept="image/*" class="hidden">
+          <img id="payScreenshotPreview" src="" alt="Screenshot Preview" class="hidden max-h-36 mx-auto rounded-lg mb-2 border border-tac">
+          <p id="payScreenshotLabel" class="text-xs font-semibold text-white">Click to upload payment screenshot (JPG, PNG, WEBP)</p>
+          <p class="text-[10px] text-mut mt-0.5">Required for Admin verification</p>
+        </div>
+      </div>
+
+      <p id="payFormError" class="hidden text-xs text-red-400 text-center font-semibold"></p>
+
+      <button type="submit" id="submitPaymentBtn" class="w-full py-2.5 rounded-xl bg-acc text-slate-950 font-extrabold text-sm cursor-pointer shadow-lg">
+        Submit Payment Proof for Approval
+      </button>
+    </form>
+  </div>
+</div>
 <!-- STUDENT LOGIN / SIGNUP GATE -->
 <div id="authGateModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
   <div class="bg-sec border border-tac rounded-2xl w-full max-w-md shadow-2xl overflow-hidden">
@@ -2206,8 +2290,8 @@ header > div:first-child > div:last-child {
       const DB_STORE = 'videos';
 
       // EMBEDDED_SITE_STATE_START
-      const EMBEDDED_SITE_STATE = {"config":{"siteName":"Ragda Journey","hindiMotto":"सर नीचे और बस अपनी मेहनत 🇮🇳","taglineBadge":"Bharat's Most Loved Defence Platform","heroSubtitle":"HAI DAM TERE MAI------ Hoo Jiii.","bannerText":"CDS 1 2027 Kilo Batch Video Hub is LIVE — Upload, arrange & revise subject-wise lectures.","contactEmail":"support@ragdajourney.in","theme":"army","adminMode":false,"adminPin":"CDSRAGDA07","firebaseUrl":"","dataJsonUrl":"","coursePdfsUrl":"","lockDrivePopout":true},"activeSubjectId":"biology","subjects":[{"id":"biology","name":"Biology","icon":"dna","description":"Human Physiology, Plant Kingdom, Cell Biology & Diseases (NCERT)"},{"id":"sub-1797130189316","name":"Chemistry","icon":"folder","description":"Chemistry Kilo Batch lectures"},{"id":"sub-1797130631350","name":"Physical Geography","icon":"folder","description":"Physical Geography Kilo Batch lectures"},{"id":"sub-1797222387190","name":"English Grammar","icon":"folder","description":"English Grammar Kilo Batch lectures"},{"id":"math-arithmetic","batch":"math","name":"Arithmetic & Number System","icon":"calculator","description":"Percentage, Profit-Loss, Ratio, Time & Work, Number System"},{"id":"math-algebra","batch":"math","name":"Algebra & Trigonometry","icon":"sigma","description":"Identities, Quadratics, Heights & Distances, Trig Ratios"},{"id":"math-geometry","batch":"math","name":"Geometry & Mensuration","icon":"triangle","description":"Lines, Triangles, Circles, 2D & 3D Mensuration"}],"videos":[{"id":"vid-1797129268203","subjectId":"biology","order":1,"lectureNo":1,"title":"Body fluids and circulation","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/14INO_V8fUBp5Yia07Ji5DlWh9r9rmfMW/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129398403","subjectId":"biology","order":2,"lectureNo":2,"title":"Breathing and respiration","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/19s0HHtcMy265Lj0hudt8svgIEixpGGZW/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129471964","subjectId":"biology","order":3,"lectureNo":3,"title":"Digestion Basic To Advance","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/1qtWmCjL50a_FCwIdfxEcX8uw-Uig3Flj/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129502845","subjectId":"biology","order":4,"lectureNo":4,"title":"Excretion","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/1e0dOp4r5ZpvW7Mu4yICEGiGYXOUmF-UA/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129529755","subjectId":"biology","order":5,"lectureNo":5,"title":"Cell 1","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/1NS6sG59_PXXEN6JgFdGT-Cxh8AkeJz7v/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129553271","subjectId":"biology","order":6,"lectureNo":6,"title":"Cell 2","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/1WpovrFuZWKj8kG2W2VSsG9jpNHy4WOEI/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129578618","subjectId":"biology","order":7,"lectureNo":7,"title":"Cell 3","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/16w6Her4AG-L3XXHAJbyJjkNMxpGhtw-O/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129613891","subjectId":"biology","order":8,"lectureNo":8,"title":"Cell devision","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/11R_aHGHa-jhEmse3tdm-q2fJVeJZRz2L/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129645179","subjectId":"biology","order":9,"lectureNo":9,"title":"Plant tissue","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/1iVKMM5nlAPTmWqT6cU0ntTHjE7GcAtQO/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129670444","subjectId":"biology","order":10,"lectureNo":10,"title":"Animal tissue","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/1d3F4TlBE1irhWFptPKDyDUeOVAJFeXiv/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129701929","subjectId":"biology","order":11,"lectureNo":11,"title":"Diseases 1","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/1oxHAaaubqtborEecrRpCSRfTzWwk0Vam/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129730162","subjectId":"biology","order":12,"lectureNo":12,"title":"Diseases + immunity","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/1XjEPVpMrtE7Gyz8zUcMKYsnh60NCAbRh/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129770341","subjectId":"biology","order":13,"lectureNo":13,"title":"Plant and animal hormones","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/179t7FCrNe6KroYEl0UtZfMdGOIxB6LBu/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129810246","subjectId":"biology","order":14,"lectureNo":14,"title":"Reproduction class 1","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/1TDrVQz97-ib7vau1DWfLD2RlKrcgPu2a/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129838663","subjectId":"biology","order":15,"lectureNo":15,"title":"Reproduction Class 2","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/1WQIzDr_vNzf877SzFixpyCEVwIjYucYp/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129910083","subjectId":"biology","order":16,"lectureNo":16,"title":"Biotechnology","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/1npY-Kvjq3cvWvalYHFOgdt-Gpv5M5AsD/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129937823","subjectId":"biology","order":17,"lectureNo":17,"title":"Diversity In Living Organisms","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/1_sBr3gZZLXbwh8PXmR82SCUmWQkep7eN/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129966662","subjectId":"biology","order":18,"lectureNo":18,"title":"Animal kingdom","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/10dhkKzTMYFk9fHEyLs4YGLocxALH3jNK/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130231040","subjectId":"sub-1797130189316","order":1,"lectureNo":1,"title":"Acid, Base And Salt Class 1","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/1z6Ci11_8mt6g7i55vpgVGDKLlYqihEAf/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130257704","subjectId":"sub-1797130189316","order":2,"lectureNo":2,"title":"Acid Base And Salt Class 2.","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/1xJn-OItDaoK9AOEBV8A5A5qtosGp0X8L/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130286436","subjectId":"sub-1797130189316","order":3,"lectureNo":3,"title":"Metal and non metal","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/1NaOxjm9LhJqTG5R2Ts4n8kvbXlmxfMh-/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130325459","subjectId":"sub-1797130189316","order":4,"lectureNo":4,"title":"Chemical reaction","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/1kdwTej6n46CT5Y_LXs7OQ-ppp6wgeT8y/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130345601","subjectId":"sub-1797130189316","order":5,"lectureNo":5,"title":"Carbon and its compound","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/1DoxZFF8Vs9kBMabAcQhae81rt9imHRgC/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130367175","subjectId":"sub-1797130189316","order":6,"lectureNo":6,"title":"Carbon and it's compound 2","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/1VMyU_vU2Ie41OOVUVSibteXjtDzf9MWD/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130393804","subjectId":"sub-1797130189316","order":7,"lectureNo":7,"title":"Carbon And Its Compounds 3","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/1llALdIUq1UYHMiyzItAANcZpyqtS2Rbu/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130417851","subjectId":"sub-1797130189316","order":8,"lectureNo":8,"title":"Structure Of Atom","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/1FvldVlj1rz5x4CbYhWaTn37OJKNIdhPp/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130441653","subjectId":"sub-1797130189316","order":9,"lectureNo":9,"title":"Electronic Configuration","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/12roQp1wSjpgAm4YaBzWU611oKRdy-Q8b/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130464746","subjectId":"sub-1797130189316","order":10,"lectureNo":10,"title":"Atom Final Class","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/1b7s8gzlnt0Aw-Uok78aH5eD9hXFhhjBU/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130491448","subjectId":"sub-1797130189316","order":11,"lectureNo":11,"title":"Mixture & Compound","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/1bdwDlbvo4OQqR_U2EqqBeqICmJ0wORW5/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130516276","subjectId":"sub-1797130189316","order":12,"lectureNo":12,"title":"High Level Chemistry Class 1","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/1en26-UNow6zTtHOpcQj_m6v0YMMpOsw5/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130540656","subjectId":"sub-1797130189316","order":13,"lectureNo":13,"title":"High Level Chemistry Class 2","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/17naiFjObpaNYZvP4wHqiubbjNZl90sEM/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130569045","subjectId":"sub-1797130189316","order":14,"lectureNo":14,"title":"Periodic Table","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/1woUY0No0c8P_celMM0d1n2xztAtsM0g7/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130658499","subjectId":"sub-1797130631350","order":1,"lectureNo":1,"title":"Climatology Class 1","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/13J1nEE_faBDfRRzd2Sed_u9pIpbBo56f/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130681404","subjectId":"sub-1797130631350","order":2,"lectureNo":2,"title":"Climatology Class 2","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/1WfiV0JVjEJvNOnGQuXkp1SgxVqrEpV4D/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130709426","subjectId":"sub-1797130631350","order":3,"lectureNo":3,"title":"Climatology Class 3","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"https://drive.google.com/file/d/1BXk72PBTEo-vIHsbLQQJPkvtnHq4qMnb/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797222420822","subjectId":"sub-1797222387190","order":1,"lectureNo":1,"title":"Tense Class 1","topic":"","duration":"","date":"2026-12-14","sourceType":"url","url":"https://drive.google.com/file/d/1YudgPqm8sv6-h-oZ1LjVZ4MhkPHw4Uko/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797222449318","subjectId":"sub-1797222387190","order":2,"lectureNo":2,"title":"Tense Class 2","topic":"","duration":"","date":"2026-12-14","sourceType":"url","url":"https://drive.google.com/file/d/1_uqQfltyiTt4qIjwQAK_kx-HBvBFy1Q4/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797222487814","subjectId":"sub-1797222387190","order":3,"lectureNo":3,"title":"Parts Of Speech Class 1","topic":"","duration":"","date":"2026-12-14","sourceType":"url","url":"https://drive.google.com/file/d/1fbmnqP4LYMINUCHCj1oM7pHTCi_1P6bi/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797222540413","subjectId":"sub-1797222387190","order":4,"lectureNo":4,"title":"Parts Of Speech Class 2","topic":"","duration":"","date":"2026-12-14","sourceType":"url","url":"https://drive.google.com/file/d/1E8M-Jb2L4OXnBdVI387KtyCjNKNKEQW-/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797222574436","subjectId":"sub-1797222387190","order":5,"lectureNo":5,"title":"Parts of Speech class 3","topic":"","duration":"","date":"2026-12-14","sourceType":"url","url":"https://drive.google.com/file/d/1aTOSVxX3PxipQb8nI0ZqQINmjgP1eX-V/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797222606942","subjectId":"sub-1797222387190","order":6,"lectureNo":6,"title":"Parts of speech class 4","topic":"","duration":"","date":"2026-12-14","sourceType":"url","url":"https://drive.google.com/file/d/1AMSKcWq-jKAIKGfGaKdtzhLJQEyZNTLk/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797222636705","subjectId":"sub-1797222387190","order":7,"lectureNo":7,"title":"Noun","topic":"","duration":"","date":"2026-12-14","sourceType":"url","url":"https://drive.google.com/file/d/17NVpz5cmVtSoM8a-XPgpTC0wpty1xRgq/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797222666610","subjectId":"sub-1797222387190","order":8,"lectureNo":8,"title":"Noun 2","topic":"","duration":"","date":"2026-12-14","sourceType":"url","url":"https://drive.google.com/file/d/1hqyb_bByxl2U0wnxk7VXMwErOQgwFMln/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797222711203","subjectId":"sub-1797222387190","order":9,"lectureNo":9,"title":"Noun 3","topic":"","duration":"","date":"2026-12-14","sourceType":"url","url":"https://drive.google.com/file/d/1TQjG3P4PwjI6QJ3xlFobaYJ5Rs-ETiyt/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797222753133","subjectId":"sub-1797222387190","order":10,"lectureNo":10,"title":"Pronoun","topic":"","duration":"","date":"2026-12-14","sourceType":"url","url":"https://drive.google.com/file/d/1AF6S8K84o6JSOD2wbtGluw1oL_yDe-Sm/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797222779533","subjectId":"sub-1797222387190","order":11,"lectureNo":11,"title":"Pronoun 2","topic":"","duration":"","date":"2026-12-14","sourceType":"url","url":"https://drive.google.com/file/d/1-SQM1XNps3AsW5FLlkmsW6JrT_frS2St/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797222803081","subjectId":"sub-1797222387190","order":12,"lectureNo":12,"title":"Pronoun 3","topic":"","duration":"","date":"2026-12-14","sourceType":"url","url":"https://drive.google.com/file/d/1BjVB8CxtlhIYFdccgoEbSrlw93zph9q5/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797222829558","subjectId":"sub-1797222387190","order":13,"lectureNo":13,"title":"Verb","topic":"","duration":"","date":"2026-12-14","sourceType":"url","url":"https://drive.google.com/file/d/1gU-1OjT16PIaoLqZkaHQdQDdYwWgs0WO/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797222853533","subjectId":"sub-1797222387190","order":14,"lectureNo":14,"title":"Verb 2","topic":"","duration":"","date":"2026-12-14","sourceType":"url","url":"https://drive.google.com/file/d/1idmf25Tv6p3VAfhy8m8Qe2D3tHoqOTKN/view","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false}],"batches":[{"id":"b-kilo-ota","name":"KILO OTA BATCH (CDS-1 2027)","exam":"CDS OTA","price":180,"highlights":"Complete English + GS Live & Recorded · Kilo Video Vault · Mocks"},{"id":"b-kilo-math","name":"KILO MATH BATCH (CDS-1 2027)","exam":"CDS IMA/AFA/INA","price":140,"highlights":"Complete Elementary Mathematics · Concept + PYQs + Practice Sheets"},{"id":"b-lima-nda","name":"LIMA BATCH (NDA-1 2027)","exam":"NDA 2027","price":0,"highlights":"GAT + NDA Mathematics · NCERT Focus · Full Mock Test Series"}],"testSeries":[{"id":"ts-cds","exam":"CDS","language":"English","totalTests":138,"attempted":0},{"id":"ts-nda","exam":"NDA","language":"English","totalTests":94,"attempted":0},{"id":"ts-afcat","exam":"AFCAT","language":"English","totalTests":7,"attempted":0},{"id":"ts-capf","exam":"CAPF","language":"English","totalTests":1,"attempted":0}],"cart":[]};
-      // EMBEDDED_SITE_STATE_END
+   const EMBEDDED_SITE_STATE = {"config":{"siteName":"Ragda Journey","hindiMotto":"सर नीचे और बस अपनी मेहनत 🇮🇳","taglineBadge":"Bharat's Most Loved Defence Platform","heroSubtitle":"HAI DAM TERE MAI------ Hoo Jiii.","bannerText":"CDS 1 2027 Kilo Batch Video Hub is LIVE — Upload, arrange & revise subject-wise lectures.","contactEmail":"support@ragdajourney.in","theme":"army","adminMode":false,"adminPin":"CDSRAGDA07","firebaseUrl":"","dataJsonUrl":"","coursePdfsUrl":"","lockDrivePopout":true},"activeSubjectId":"biology","subjects":[{"id":"biology","name":"Biology","icon":"dna","description":"Human Physiology, Plant Kingdom, Cell Biology & Diseases (NCERT)"},{"id":"sub-1797130189316","name":"Chemistry","icon":"folder","description":"Chemistry Kilo Batch lectures"},{"id":"sub-1797130631350","name":"Physical Geography","icon":"folder","description":"Physical Geography Kilo Batch lectures"},{"id":"sub-1797222387190","name":"English Grammar","icon":"folder","description":"English Grammar Kilo Batch lectures"},{"id":"math-arithmetic","batch":"math","name":"Arithmetic & Number System","icon":"calculator","description":"Percentage, Profit-Loss, Ratio, Time & Work, Number System"},{"id":"math-algebra","batch":"math","name":"Algebra & Trigonometry","icon":"sigma","description":"Identities, Quadratics, Heights & Distances, Trig Ratios"},{"id":"math-geometry","batch":"math","name":"Geometry & Mensuration","icon":"triangle","description":"Lines, Triangles, Circles, 2D & 3D Mensuration"}],"videos":[{"id":"vid-1797129268203","subjectId":"biology","order":1,"lectureNo":1,"title":"Body fluids and circulation","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129398403","subjectId":"biology","order":2,"lectureNo":2,"title":"Breathing and respiration","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129471964","subjectId":"biology","order":3,"lectureNo":3,"title":"Digestion Basic To Advance","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129502845","subjectId":"biology","order":4,"lectureNo":4,"title":"Excretion","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129529755","subjectId":"biology","order":5,"lectureNo":5,"title":"Cell 1","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129553271","subjectId":"biology","order":6,"lectureNo":6,"title":"Cell 2","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129578618","subjectId":"biology","order":7,"lectureNo":7,"title":"Cell 3","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129613891","subjectId":"biology","order":8,"lectureNo":8,"title":"Cell devision","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129645179","subjectId":"biology","order":9,"lectureNo":9,"title":"Plant tissue","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129670444","subjectId":"biology","order":10,"lectureNo":10,"title":"Animal tissue","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129701929","subjectId":"biology","order":11,"lectureNo":11,"title":"Diseases 1","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129730162","subjectId":"biology","order":12,"lectureNo":12,"title":"Diseases + immunity","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129770341","subjectId":"biology","order":13,"lectureNo":13,"title":"Plant and animal hormones","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129810246","subjectId":"biology","order":14,"lectureNo":14,"title":"Reproduction class 1","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129838663","subjectId":"biology","order":15,"lectureNo":15,"title":"Reproduction Class 2","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129910083","subjectId":"biology","order":16,"lectureNo":16,"title":"Biotechnology","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129937823","subjectId":"biology","order":17,"lectureNo":17,"title":"Diversity In Living Organisms","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797129966662","subjectId":"biology","order":18,"lectureNo":18,"title":"Animal kingdom","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130231040","subjectId":"sub-1797130189316","order":1,"lectureNo":1,"title":"Acid, Base And Salt Class 1","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130257704","subjectId":"sub-1797130189316","order":2,"lectureNo":2,"title":"Acid Base And Salt Class 2.","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130286436","subjectId":"sub-1797130189316","order":3,"lectureNo":3,"title":"Metal and non metal","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130325459","subjectId":"sub-1797130189316","order":4,"lectureNo":4,"title":"Chemical reaction","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130345601","subjectId":"sub-1797130189316","order":5,"lectureNo":5,"title":"Carbon and its compound","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130367175","subjectId":"sub-1797130189316","order":6,"lectureNo":6,"title":"Carbon and it's compound 2","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130393804","subjectId":"sub-1797130189316","order":7,"lectureNo":7,"title":"Carbon And Its Compounds 3","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130417851","subjectId":"sub-1797130189316","order":8,"lectureNo":8,"title":"Structure Of Atom","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130441653","subjectId":"sub-1797130189316","order":9,"lectureNo":9,"title":"Electronic Configuration","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130464746","subjectId":"sub-1797130189316","order":10,"lectureNo":10,"title":"Atom Final Class","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130491448","subjectId":"sub-1797130189316","order":11,"lectureNo":11,"title":"Mixture & Compound","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130516276","subjectId":"sub-1797130189316","order":12,"lectureNo":12,"title":"High Level Chemistry Class 1","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130540656","subjectId":"sub-1797130189316","order":13,"lectureNo":13,"title":"High Level Chemistry Class 2","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130569045","subjectId":"sub-1797130189316","order":14,"lectureNo":14,"title":"Periodic Table","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130658499","subjectId":"sub-1797130631350","order":1,"lectureNo":1,"title":"Climatology Class 1","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130681404","subjectId":"sub-1797130631350","order":2,"lectureNo":2,"title":"Climatology Class 2","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797130709426","subjectId":"sub-1797130631350","order":3,"lectureNo":3,"title":"Climatology Class 3","topic":"","duration":"","date":"2026-12-13","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797222420822","subjectId":"sub-1797222387190","order":1,"lectureNo":1,"title":"Tense Class 1","topic":"","duration":"","date":"2026-12-14","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797222449318","subjectId":"sub-1797222387190","order":2,"lectureNo":2,"title":"Tense Class 2","topic":"","duration":"","date":"2026-12-14","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797222487814","subjectId":"sub-1797222387190","order":3,"lectureNo":3,"title":"Parts Of Speech Class 1","topic":"","duration":"","date":"2026-12-14","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797222540413","subjectId":"sub-1797222387190","order":4,"lectureNo":4,"title":"Parts Of Speech Class 2","topic":"","duration":"","date":"2026-12-14","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797222574436","subjectId":"sub-1797222387190","order":5,"lectureNo":5,"title":"Parts of Speech class 3","topic":"","duration":"","date":"2026-12-14","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797222606942","subjectId":"sub-1797222387190","order":6,"lectureNo":6,"title":"Parts of speech class 4","topic":"","duration":"","date":"2026-12-14","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797222636705","subjectId":"sub-1797222387190","order":7,"lectureNo":7,"title":"Noun","topic":"","duration":"","date":"2026-12-14","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797222666610","subjectId":"sub-1797222387190","order":8,"lectureNo":8,"title":"Noun 2","topic":"","duration":"","date":"2026-12-14","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797222711203","subjectId":"sub-1797222387190","order":9,"lectureNo":9,"title":"Noun 3","topic":"","duration":"","date":"2026-12-14","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797222753133","subjectId":"sub-1797222387190","order":10,"lectureNo":10,"title":"Pronoun","topic":"","duration":"","date":"2026-12-14","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797222779533","subjectId":"sub-1797222387190","order":11,"lectureNo":11,"title":"Pronoun 2","topic":"","duration":"","date":"2026-12-14","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797222803081","subjectId":"sub-1797222387190","order":12,"lectureNo":12,"title":"Pronoun 3","topic":"","duration":"","date":"2026-12-14","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797222829558","subjectId":"sub-1797222387190","order":13,"lectureNo":13,"title":"Verb","topic":"","duration":"","date":"2026-12-14","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false},{"id":"vid-1797222853533","subjectId":"sub-1797222387190","order":14,"lectureNo":14,"title":"Verb 2","topic":"","duration":"","date":"2026-12-14","sourceType":"url","url":"","localFileId":null,"fileName":"","notes":"","completed":false,"bookmarked":false}],"batches":[{"id":"b-kilo-ota","name":"KILO OTA BATCH (CDS-1 2027)","exam":"CDS OTA","price":180,"highlights":"Complete English + GS Live & Recorded · Kilo Video Vault · Mocks"},{"id":"b-kilo-math","name":"KILO MATH BATCH (CDS-1 2027)","exam":"CDS IMA/AFA/INA","price":140,"highlights":"Complete Elementary Mathematics · Concept + PYQs + Practice Sheets"},{"id":"b-lima-nda","name":"LIMA BATCH (NDA-1 2027)","exam":"NDA 2027","price":0,"highlights":"GAT + NDA Mathematics · NCERT Focus · Full Mock Test Series"}],"testSeries":[{"id":"ts-cds","exam":"CDS","language":"English","totalTests":138,"attempted":0},{"id":"ts-nda","exam":"NDA","language":"English","totalTests":94,"attempted":0},{"id":"ts-afcat","exam":"AFCAT","language":"English","totalTests":7,"attempted":0},{"id":"ts-capf","exam":"CAPF","language":"English","totalTests":1,"attempted":0}],"cart":[]};
+   // EMBEDDED_SITE_STATE_END
 
       // Default grounded state modeled on CDS Journey structure, rebranded to Ragda Journey
       function getDefaultState() {
@@ -4183,6 +4267,442 @@ document.querySelectorAll('a[href="#home"], a[href="#live-batches"], a[href="#wh
   }
   updateCdsCountdown();
   setInterval(updateCdsCountdown, 1000);
+})();
+</script>
+  <script>
+(function () {
+  const SESSION_KEY = 'ragda_logged_in_user_v1';
+  let approvedBatches = [];
+  let studentPayments = [];
+  let compressedScreenshotDataUrl = '';
+
+  function getSession() {
+    try {
+      return JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function isAdminUnlocked() {
+    const btn = document.getElementById('navUploadBtn');
+    return Boolean(btn && !btn.classList.contains('hidden')) || window.location.hash === '#admin';
+  }
+
+  function getBatchKeyFromCard(card) {
+    const title = (card.querySelector('h3')?.textContent || '').toUpperCase();
+    if (title.includes('OTA')) return 'ota';
+    if (title.includes('MATH')) return 'math';
+    const btn = card.querySelector('[data-cart-batch]');
+    return btn ? btn.getAttribute('data-cart-batch') : 'ota';
+  }
+
+  function getBatchPriceFromCard(card) {
+    const txt = (card.querySelector('.text-xl')?.textContent || '0').replace(/[^\d]/g, '');
+    return parseInt(txt, 10) || 0;
+  }
+
+  // Hide cart icon so nobody uses the old cart bypass
+  const cartBtn = document.getElementById('openCartBtn');
+  if (cartBtn) cartBtn.classList.add('hidden');
+
+  // Sync server-verified access & payment status
+  async function refreshAccessFromServer() {
+    const sess = getSession();
+    if (!sess || !sess.email || !sess.passHash) {
+      approvedBatches = [];
+      studentPayments = [];
+      updateBatchCardsLockUI();
+      return;
+    }
+    try {
+      const res = await fetch('/api/user/access', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: sess.email, passHash: sess.passHash })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        approvedBatches = Array.isArray(data.approvedBatches) ? data.approvedBatches : [];
+        studentPayments = Array.isArray(data.payments) ? data.payments : [];
+        updateBatchCardsLockUI();
+      }
+    } catch (e) {}
+  }
+
+  function updateBatchCardsLockUI() {
+    const admin = isAdminUnlocked();
+    document.querySelectorAll('#batchesGrid > div').forEach((card) => {
+      const batchKey = getBatchKeyFromCard(card);
+      const batchName = card.querySelector('h3')?.textContent || 'Batch';
+      const price = getBatchPriceFromCard(card);
+      const footerRight = card.querySelector('.border-t > div:last-child');
+      if (!footerRight) return;
+
+      const isApproved = admin || approvedBatches.includes(batchKey);
+      const latestPay = studentPayments.find((p) => p.batchKey === batchKey);
+      const isPending = !isApproved && latestPay && latestPay.status === 'pending';
+
+      if (isApproved) {
+        footerRight.innerHTML = `
+          <button type="button" data-gated-open="${batchKey}" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs transition cursor-pointer">
+            Open Videos ✓
+          </button>
+        `;
+      } else if (isPending) {
+        footerRight.innerHTML = `
+          <button type="button" data-gated-buy="${batchKey}" class="px-3.5 py-2 rounded-lg border border-amber-400/60 bg-acc-soft text-acc font-extrabold text-xs transition cursor-pointer">
+            Pending Approval ⏳
+          </button>
+        `;
+      } else {
+        footerRight.innerHTML = `
+          <button type="button" data-gated-buy="${batchKey}" class="px-4 py-2 rounded-lg bg-acc text-slate-950 font-extrabold text-xs transition cursor-pointer shadow">
+            Buy Batch
+          </button>
+        `;
+      }
+
+      const openBtn = footerRight.querySelector('[data-gated-open]');
+      if (openBtn) {
+        openBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          if (typeof window.openBatchSection === 'function') {
+            window.openBatchSection(batchKey);
+          }
+        });
+      }
+
+      const buyBtn = footerRight.querySelector('[data-gated-buy]');
+      if (buyBtn) {
+        buyBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          openPaymentModal(batchKey, batchName, price);
+        });
+      }
+    });
+  }
+
+  function openPaymentModal(batchKey, batchName, price) {
+    const sess = getSession();
+    if (!sess || !sess.email) {
+      const authModal = document.getElementById('authGateModal');
+      if (authModal) authModal.classList.remove('hidden');
+      return;
+    }
+
+    document.getElementById('payModalBatchTitle').textContent = batchName;
+    document.getElementById('payModalAmount').textContent = '₹' + Number(price).toLocaleString('en-IN');
+    document.getElementById('payBatchKey').value = batchKey;
+    document.getElementById('payBatchName').value = batchName;
+    document.getElementById('payBatchPrice').value = String(price);
+    document.getElementById('payFormError').classList.add('hidden');
+
+    const latestPay = studentPayments.find((p) => p.batchKey === batchKey);
+    const pendingBox = document.getElementById('paymentPendingNotice');
+    const formEl = document.getElementById('paymentProofForm');
+
+    if (latestPay && latestPay.status === 'pending') {
+      pendingBox.classList.remove('hidden');
+      formEl.classList.add('hidden');
+      document.getElementById('pendingPaymentDetailsBox').innerHTML = `
+        <div><strong class="text-white">Batch:</strong> ${latestPay.batchName} (₹${latestPay.amount})</div>
+        <div><strong class="text-white">Payer UPI ID:</strong> ${latestPay.payerUpiId}</div>
+        <div><strong class="text-white">Ref / Confirm UPI:</strong> ${latestPay.utrOrConfirmUpi}</div>
+        <div><strong class="text-white">Submitted:</strong> ${latestPay.submittedAt || ''}</div>
+      `;
+    } else {
+      pendingBox.classList.add('hidden');
+      formEl.classList.remove('hidden');
+      compressedScreenshotDataUrl = '';
+      document.getElementById('payUpiIdInput').value = '';
+      document.getElementById('payUpiConfirmInput').value = '';
+      document.getElementById('payScreenshotInput').value = '';
+      document.getElementById('payScreenshotPreview').classList.add('hidden');
+      document.getElementById('payScreenshotLabel').textContent = 'Click to upload payment screenshot (JPG, PNG, WEBP)';
+    }
+
+    document.getElementById('paymentModal').classList.remove('hidden');
+  }
+
+  document.getElementById('resubmitPaymentBtn').addEventListener('click', () => {
+    document.getElementById('paymentPendingNotice').classList.add('hidden');
+    document.getElementById('paymentProofForm').classList.remove('hidden');
+  });
+
+  document.getElementById('closePaymentModalBtn').addEventListener('click', () => {
+    document.getElementById('paymentModal').classList.add('hidden');
+  });
+
+  // Screenshot file picker & automatic canvas compression
+  const shotDrop = document.getElementById('payScreenshotDrop');
+  const shotInput = document.getElementById('payScreenshotInput');
+  shotDrop.addEventListener('click', () => shotInput.click());
+  shotInput.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const maxW = 900;
+        const scale = img.width > maxW ? (maxW / img.width) : 1;
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        compressedScreenshotDataUrl = canvas.toDataURL('image/jpeg', 0.78);
+        const prev = document.getElementById('payScreenshotPreview');
+        prev.src = compressedScreenshotDataUrl;
+        prev.classList.remove('hidden');
+        document.getElementById('payScreenshotLabel').textContent = 'Selected: ' + file.name;
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+
+  // Submit payment proof to Cloudflare Worker
+  document.getElementById('paymentProofForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errEl = document.getElementById('payFormError');
+    errEl.classList.add('hidden');
+
+    const sess = getSession();
+    if (!sess || !sess.email || !sess.passHash) {
+      errEl.textContent = 'Session expired. Please log out and log in again.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    const batchKey = document.getElementById('payBatchKey').value;
+    const batchName = document.getElementById('payBatchName').value;
+    const amount = Number(document.getElementById('payBatchPrice').value || 0);
+    const payerUpiId = document.getElementById('payUpiIdInput').value.trim();
+    const utrOrConfirmUpi = document.getElementById('payUpiConfirmInput').value.trim();
+
+    if (!payerUpiId || !utrOrConfirmUpi) {
+      errEl.textContent = 'Please fill both UPI ID / Transaction Reference blanks.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+    if (!compressedScreenshotDataUrl) {
+      errEl.textContent = 'Please upload your payment screenshot before submitting.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    const btn = document.getElementById('submitPaymentBtn');
+    btn.disabled = true;
+    btn.textContent = 'Submitting Proof...';
+
+    try {
+      const res = await fetch('/api/payment/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: sess.email,
+          passHash: sess.passHash,
+          batchKey,
+          batchName,
+          amount,
+          payerUpiId,
+          utrOrConfirmUpi,
+          screenshotDataUrl: compressedScreenshotDataUrl
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        errEl.textContent = data.error || 'Submission failed.';
+        errEl.classList.remove('hidden');
+      } else {
+        await refreshAccessFromServer();
+        openPaymentModal(batchKey, batchName, amount);
+      }
+    } catch (err) {
+      errEl.textContent = 'Network error. Please try again.';
+      errEl.classList.remove('hidden');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Submit Payment Proof for Approval';
+    }
+  });
+
+  // Save passHash into student session on login/signup so server can verify requests
+  ['loginForm', 'signupForm'].forEach((formId) => {
+    const f = document.getElementById(formId);
+    if (!f) return;
+    f.addEventListener('submit', async () => {
+      const passInput = formId === 'loginForm' ? document.getElementById('loginPass') : document.getElementById('regPass');
+      const emailInput = formId === 'loginForm' ? document.getElementById('loginEmail') : document.getElementById('regEmail');
+      if (!passInput || !emailInput) return;
+      try {
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(passInput.value));
+        const passHash = Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+        setTimeout(() => {
+          const cur = getSession();
+          if (cur && cur.email) {
+            cur.passHash = passHash;
+            localStorage.setItem(SESSION_KEY, JSON.stringify(cur));
+            refreshAccessFromServer();
+          }
+        }, 350);
+      } catch (e) {}
+    }, true);
+  });
+
+  // Zero-loophole override on batch & video hub opening
+  const origOpenKiloPage = window.openKiloPage;
+  const origOpenBatchSection = window.openBatchSection;
+
+  async function hydrateApprovedVideos() {
+    const sess = getSession();
+    const adminPin = document.getElementById('cfgAdminPin')?.value || 'CDSRAGDA07';
+    const headers = { 'Content-Type': 'application/json' };
+    if (isAdminUnlocked()) headers['x-admin-pin'] = adminPin;
+
+    const res = await fetch('/api/batch/lectures', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(sess ? { email: sess.email, passHash: sess.passHash } : {})
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    const urlMap = {};
+    (data.videos || []).forEach((v) => { urlMap[v.id] = v.url; });
+
+    const raw = localStorage.getItem('ragda_journey_state_v3');
+    if (raw) {
+      const st = JSON.parse(raw);
+      if (Array.isArray(st.videos)) {
+        st.videos.forEach((v) => {
+          if (urlMap[v.id]) v.url = urlMap[v.id];
+        });
+        localStorage.setItem('ragda_journey_state_v3', JSON.stringify(st));
+      }
+    }
+  }
+
+  window.openBatchSection = async function (mode) {
+    const targetMode = mode || 'ota';
+    if (!isAdminUnlocked() && !approvedBatches.includes(targetMode)) {
+      const batchName = targetMode === 'math' ? 'KILO MATH BATCH (CDS-1 2027)' : 'KILO OTA BATCH (CDS-1 2027)';
+      const price = targetMode === 'math' ? 140 : 180;
+      openPaymentModal(targetMode, batchName, price);
+      return;
+    }
+    await hydrateApprovedVideos();
+    if (typeof origOpenBatchSection === 'function') {
+      origOpenBatchSection(targetMode);
+    }
+    // Re-click active subject to refresh lecture URLs in memory
+    const activeBtn = document.querySelector('#subjectsGrid button.border-amber-400');
+    if (activeBtn) activeBtn.click();
+  };
+
+  window.openKiloPage = function () {
+    const mode = window._kiloBatchMode || 'ota';
+    if (!isAdminUnlocked() && !approvedBatches.includes(mode)) {
+      const batchName = mode === 'math' ? 'KILO MATH BATCH (CDS-1 2027)' : 'KILO OTA BATCH (CDS-1 2027)';
+      const price = mode === 'math' ? 140 : 180;
+      openPaymentModal(mode, batchName, price);
+      return;
+    }
+    if (typeof origOpenKiloPage === 'function') {
+      origOpenKiloPage();
+    }
+  };
+
+  // Admin Payment Verification List Loader
+  async function loadAdminPayments() {
+    const box = document.getElementById('adminPaymentsList');
+    if (!box) return;
+    const adminPin = document.getElementById('cfgAdminPin')?.value || 'CDSRAGDA07';
+    try {
+      const res = await fetch('/api/admin/payments', {
+        headers: { 'x-admin-pin': adminPin }
+      });
+      if (!res.ok) {
+        box.innerHTML = '<p class="text-red-400">Unauthorized.</p>';
+        return;
+      }
+      const payments = await res.json();
+      const pendingCount = payments.filter((p) => p.status === 'pending').length;
+      document.getElementById('adminPendingPayCount').textContent = String(pendingCount);
+
+      if (!payments.length) {
+        box.innerHTML = '<p class="text-mut">No payment requests submitted yet.</p>';
+        return;
+      }
+
+      box.innerHTML = payments.map((p) => {
+        const statusBadge = p.status === 'approved'
+          ? '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">APPROVED</span>'
+          : (p.status === 'rejected'
+            ? '<span class="px-2 py-0.5 rounded bg-red-500/20 text-red-300 text-[10px] font-bold">REJECTED</span>'
+            : '<span class="px-2 py-0.5 rounded bg-acc-soft text-acc text-[10px] font-bold">PENDING</span>');
+
+        return `
+          <div class="p-3 rounded-xl bg-main border border-tac space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="font-bold text-white truncate">${p.name} <span class="text-acc font-normal">(${p.phone})</span></div>
+                <div class="text-[11px] text-sub truncate">${p.email} · ${p.submittedAt || ''}</div>
+                <div class="text-[11px] font-bold text-amber-400 mt-0.5">${p.batchName} — ₹${p.amount}</div>
+              </div>
+              ${statusBadge}
+            </div>
+            <div class="p-2 rounded-lg bg-card border border-tac text-[11px] text-sub space-y-0.5">
+              <div><span class="text-white font-semibold">Payer UPI ID:</span> ${p.payerUpiId}</div>
+              <div><span class="text-white font-semibold">Confirm UPI / UTR:</span> ${p.utrOrConfirmUpi}</div>
+            </div>
+            ${p.screenshotDataUrl ? `
+              <div>
+                <a href="${p.screenshotDataUrl}" target="_blank" rel="noopener noreferrer" class="inline-block">
+                  <img src="${p.screenshotDataUrl}" alt="Payment Proof" class="max-h-36 rounded-lg border border-tac hover:border-amber-400 transition">
+                </a>
+              </div>
+            ` : ''}
+            <div class="flex items-center gap-2 pt-1">
+              <button type="button" data-pay-approve="${p.id}" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] cursor-pointer">
+                ✓ Approve Access
+              </button>
+              <button type="button" data-pay-reject="${p.id}" class="px-3 py-1.5 rounded-lg bg-red-600/90 hover:bg-red-500 text-white font-bold text-[11px] cursor-pointer">
+                ✕ Reject / Revoke
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      box.querySelectorAll('[data-pay-approve], [data-pay-reject]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const isApprove = btn.hasAttribute('data-pay-approve');
+          const paymentId = btn.getAttribute(isApprove ? 'data-pay-approve' : 'data-pay-reject');
+          btn.disabled = true;
+          await fetch('/api/admin/payments/decision', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-admin-pin': adminPin },
+            body: JSON.stringify({ paymentId, action: isApprove ? 'approve' : 'reject' })
+          });
+          loadAdminPayments();
+          refreshAccessFromServer();
+        });
+      });
+    } catch (e) {
+      box.innerHTML = '<p class="text-red-400">Failed to load payments.</p>';
+    }
+  }
+
+  const refreshPayBtn = document.getElementById('refreshPaymentsBtn');
+  if (refreshPayBtn) refreshPayBtn.addEventListener('click', loadAdminPayments);
+  const settingsBtn = document.getElementById('openSettingsBtn');
+  if (settingsBtn) settingsBtn.addEventListener('click', loadAdminPayments);
+
+  // Initial sync
+  refreshAccessFromServer();
+  setInterval(updateBatchCardsLockUI, 1200);
 })();
 </script>
 </body></html>
