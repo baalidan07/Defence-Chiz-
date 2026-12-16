@@ -1,4 +1,4 @@
-const PROTECTED_VIDEOS = [
+ const PROTECTED_VIDEOS = [
   { id: "vid-1797129268203", subjectId: "biology", batch: "ota", url: "https://drive.google.com/file/d/14INO_V8fUBp5Yia07Ji5DlWh9r9rmfMW/view" },
   { id: "vid-1797129398403", subjectId: "biology", batch: "ota", url: "https://drive.google.com/file/d/19s0HHtcMy265Lj0hudt8svgIEixpGGZW/view" },
   { id: "vid-1797129471964", subjectId: "biology", batch: "ota", url: "https://drive.google.com/file/d/1qtWmCjL50a_FCwIdfxEcX8uw-Uig3Flj/view" },
@@ -57,21 +57,6 @@ function json(data, status = 200) {
   });
 }
 
-function getKV(env) {
-  if (!env || typeof env !== 'object') return null;
-  const known = ['USERS_KV', 'RAGDA_KV', 'RAGDA_USERS', 'STUDENTS_KV', 'USERS', 'KV', 'DB'];
-  for (const name of known) {
-    if (env[name] && typeof env[name].get === 'function') return env[name];
-  }
-  for (const key of Object.keys(env)) {
-    const val = env[key];
-    if (val && typeof val.get === 'function' && typeof val.put === 'function' && typeof val.list === 'function') {
-      return val;
-    }
-  }
-  return null;
-}
-
 function isAdmin(request, env) {
   const pin = (request.headers.get('x-admin-pin') || '').trim();
   const expected = (env.ADMIN_PIN || 'CDSRAGDA07').trim();
@@ -82,94 +67,120 @@ function emailToKey(email) {
   return String(email || '').trim().toLowerCase().replace(/[^a-zA-Z0-9]/g, '_');
 }
 
-async function getUserRecord(kv, key) {
-  let raw = await kv.get('user:' + key);
-  let prefix = 'user:';
-  if (!raw) {
-    raw = await kv.get(key);
-    prefix = '';
+function getFirebaseConfig(env) {
+  if (!env || typeof env !== 'object') return null;
+  let url = env.FIREBASE_URL || env.FIREBASE_DB_URL || env.DATABASE_URL || env.DB_URL || '';
+  let secret = env.FIREBASE_SECRET || env.FIREBASE_DB_SECRET || env.DATABASE_SECRET || env.DB_SECRET || env.SECRET || '';
+
+  for (const key of Object.keys(env)) {
+    const val = env[key];
+    if (typeof val !== 'string') continue;
+    if (!url && /^https:\/\/.*(firebaseio\.com|firebasedatabase\.app)/i.test(val.trim())) {
+      url = val.trim();
+    }
   }
-  if (!raw) return null;
-  const user = JSON.parse(raw);
-  if (!Array.isArray(user.approvedBatches)) user.approvedBatches = [];
-  return { key, prefix, user };
+  if (!secret) {
+    for (const key of Object.keys(env)) {
+      const val = env[key];
+      if (typeof val !== 'string') continue;
+      const trimmed = val.trim();
+      if (trimmed.length >= 20 && !trimmed.startsWith('http') && key !== 'ADMIN_PIN') {
+        secret = trimmed;
+        break;
+      }
+    }
+  }
+
+  url = String(url || '').trim().replace(/\/+$/, '');
+  secret = String(secret || '').trim();
+  if (!url) return null;
+  return { url, secret };
 }
 
-async function saveUserRecord(kv, record) {
-  await kv.put(record.prefix + record.key, JSON.stringify(record.user));
+async function fbFetch(fb, path, options = {}) {
+  const authQuery = fb.secret ? `?auth=${encodeURIComponent(fb.secret)}` : '';
+  const res = await fetch(`${fb.url}${path}.json${authQuery}`, {
+    method: options.method || 'GET',
+    headers: { 'Content-Type': 'application/json' },
+    body: options.body ? JSON.stringify(options.body) : undefined
+  });
+  if (!res.ok) {
+    throw new Error(`Database error (${res.status})`);
+  }
+  return res.json();
 }
 
-async function verifyStudent(kv, email, passHash) {
+async function verifyStudent(fb, email, passHash) {
   const key = emailToKey(email);
   if (!key || !passHash) return null;
-  const rec = await getUserRecord(kv, key);
-  if (!rec || rec.user.passHash !== passHash) return null;
-  return rec;
+  const user = await fbFetch(fb, `/users/${key}`);
+  if (!user || user.passHash !== passHash) return null;
+  if (!Array.isArray(user.approvedBatches)) user.approvedBatches = [];
+  return { key, user };
 }
 
 export default {
   async fetch(request, env) {
-    const url = new URL(request.url);
-    const path = url.pathname;
-    const kv = getKV(env);
+    try {
+      const url = new URL(request.url);
+      const path = url.pathname;
 
-    // 1. STUDENT SIGNUP
-    if (path === '/api/signup' && request.method === 'POST') {
-      if (!kv) return json({ error: 'KV storage not configured.' }, 500);
-      const body = await request.json().catch(() => ({}));
-      const name = String(body.name || '').trim();
-      const phone = String(body.phone || '').trim();
-      const email = String(body.email || '').trim().toLowerCase();
-      const passHash = String(body.passHash || '').trim();
-      if (!name || !phone || !email || !passHash) {
-        return json({ error: 'All fields are required.' }, 400);
-      }
-      const key = emailToKey(email);
-      const existing = await getUserRecord(kv, key);
-      if (existing) {
-        return json({ error: 'An account with this email already exists. Please log in.' }, 409);
-      }
-      const user = {
-        name,
-        phone,
-        email,
-        passHash,
-        approvedBatches: [],
-        joinedAt: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
-      };
-      await kv.put('user:' + key, JSON.stringify(user));
-      return json({ ok: true, name, email, approvedBatches: [] });
-    }
+      if (path.startsWith('/api/')) {
+        const fb = getFirebaseConfig(env);
+        if (!fb) {
+          return json({ error: 'Database URL not configured in Worker settings.' }, 500);
+        }
 
-    // 2. STUDENT LOGIN
-    if (path === '/api/login' && request.method === 'POST') {
-      if (!kv) return json({ error: 'KV storage not configured.' }, 500);
-      const body = await request.json().catch(() => ({}));
-      const rec = await verifyStudent(kv, body.email, body.passHash);
-      if (!rec) return json({ error: 'Invalid email or password.' }, 401);
-      return json({
-        name: rec.user.name,
-        email: rec.user.email,
-        phone: rec.user.phone,
-        approvedBatches: rec.user.approvedBatches || []
-      });
-    }
+        // 1. STUDENT SIGNUP
+        if (path === '/api/signup' && request.method === 'POST') {
+          const body = await request.json().catch(() => ({}));
+          const name = String(body.name || '').trim();
+          const phone = String(body.phone || '').trim();
+          const email = String(body.email || '').trim().toLowerCase();
+          const passHash = String(body.passHash || '').trim();
+          if (!name || !phone || !email || !passHash) {
+            return json({ error: 'All fields are required.' }, 400);
+          }
+          const key = emailToKey(email);
+          const existing = await fbFetch(fb, `/users/${key}`);
+          if (existing) {
+            return json({ error: 'An account with this email already exists. Please log in.' }, 409);
+          }
+          const user = {
+            name,
+            phone,
+            email,
+            passHash,
+            approvedBatches: [],
+            joinedAt: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
+          };
+          await fbFetch(fb, `/users/${key}`, { method: 'PUT', body: user });
+          return json({ ok: true, name, email, approvedBatches: [] });
+        }
 
-    // 3. CHECK STUDENT ACCESS & PAYMENT STATUS
-    if (path === '/api/user/access' && request.method === 'POST') {
-      if (!kv) return json({ error: 'KV storage not configured.' }, 500);
-      const body = await request.json().catch(() => ({}));
-      const rec = await verifyStudent(kv, body.email, body.passHash);
-      if (!rec) return json({ error: 'Unauthorized' }, 401);
+        // 2. STUDENT LOGIN
+        if (path === '/api/login' && request.method === 'POST') {
+          const body = await request.json().catch(() => ({}));
+          const rec = await verifyStudent(fb, body.email, body.passHash);
+          if (!rec) return json({ error: 'Invalid email or password.' }, 401);
+          return json({
+            name: rec.user.name,
+            email: rec.user.email,
+            phone: rec.user.phone,
+            approvedBatches: rec.user.approvedBatches || []
+          });
+        }
 
-      const list = await kv.list({ prefix: 'payment:' });
-      const myPayments = [];
-      for (const item of list.keys) {
-        const rawP = await kv.get(item.name);
-        if (rawP) {
-          const p = JSON.parse(rawP);
-          if (p.email === rec.user.email) {
-            myPayments.push({
+        // 3. CHECK STUDENT ACCESS & PAYMENT STATUS
+        if (path === '/api/user/access' && request.method === 'POST') {
+          const body = await request.json().catch(() => ({}));
+          const rec = await verifyStudent(fb, body.email, body.passHash);
+          if (!rec) return json({ error: 'Unauthorized' }, 401);
+
+          const allPayments = (await fbFetch(fb, '/payments')) || {};
+          const myPayments = Object.values(allPayments)
+            .filter((p) => p && p.email === rec.user.email)
+            .map((p) => ({
               id: p.id,
               batchKey: p.batchKey,
               batchName: p.batchName,
@@ -178,175 +189,142 @@ export default {
               utrOrConfirmUpi: p.utrOrConfirmUpi,
               status: p.status,
               submittedAt: p.submittedAt
-            });
+            }));
+
+          return json({
+            approvedBatches: rec.user.approvedBatches || [],
+            payments: myPayments
+          });
+        }
+
+        // 4. SUBMIT PAYMENT PROOF (STUDENT)
+        if (path === '/api/payment/submit' && request.method === 'POST') {
+          const body = await request.json().catch(() => ({}));
+          const rec = await verifyStudent(fb, body.email, body.passHash);
+          if (!rec) return json({ error: 'Please log in first.' }, 401);
+
+          const batchKey = String(body.batchKey || '').trim();
+          const batchName = String(body.batchName || '').trim();
+          const amount = Number(body.amount || 0);
+          const payerUpiId = String(body.payerUpiId || '').trim();
+          const utrOrConfirmUpi = String(body.utrOrConfirmUpi || '').trim();
+          const screenshotDataUrl = String(body.screenshotDataUrl || '').trim();
+
+          if (!batchKey || !batchName || !payerUpiId || !utrOrConfirmUpi) {
+            return json({ error: 'Please fill both UPI ID / transaction fields.' }, 400);
           }
-        }
-      }
-      return json({
-        approvedBatches: rec.user.approvedBatches || [],
-        payments: myPayments
-      });
-    }
-
-    // 4. SUBMIT PAYMENT PROOF (STUDENT)
-    if (path === '/api/payment/submit' && request.method === 'POST') {
-      if (!kv) return json({ error: 'KV storage not configured.' }, 500);
-      const body = await request.json().catch(() => ({}));
-      const rec = await verifyStudent(kv, body.email, body.passHash);
-      if (!rec) return json({ error: 'Please log in first.' }, 401);
-
-      const batchKey = String(body.batchKey || '').trim();
-      const batchName = String(body.batchName || '').trim();
-      const amount = Number(body.amount || 0);
-      const payerUpiId = String(body.payerUpiId || '').trim();
-      const utrOrConfirmUpi = String(body.utrOrConfirmUpi || '').trim();
-      const screenshotDataUrl = String(body.screenshotDataUrl || '').trim();
-
-      if (!batchKey || !batchName || !payerUpiId || !utrOrConfirmUpi) {
-        return json({ error: 'Please fill both UPI ID / transaction fields.' }, 400);
-      }
-      if (!screenshotDataUrl.startsWith('data:image/')) {
-        return json({ error: 'Please upload a valid payment screenshot image.' }, 400);
-      }
-      if (screenshotDataUrl.length > 1800000) {
-        return json({ error: 'Screenshot is too large. Please upload a smaller image.' }, 400);
-      }
-
-      const paymentId = 'pay-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
-      const paymentRecord = {
-        id: paymentId,
-        userKey: rec.key,
-        name: rec.user.name,
-        phone: rec.user.phone,
-        email: rec.user.email,
-        batchKey,
-        batchName,
-        amount,
-        payerUpiId,
-        utrOrConfirmUpi,
-        screenshotDataUrl,
-        status: 'pending',
-        submittedAt: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
-      };
-      await kv.put('payment:' + paymentId, JSON.stringify(paymentRecord));
-      return json({ ok: true, paymentId, status: 'pending' });
-    }
-
-    // 5. PROTECTED LECTURE LINKS (ONLY SERVED AFTER ADMIN APPROVAL OR WITH ADMIN PIN)
-    if (path === '/api/batch/lectures' && request.method === 'POST') {
-      const body = await request.json().catch(() => ({}));
-      if (isAdmin(request, env)) {
-        return json({ videos: PROTECTED_VIDEOS, isAdmin: true });
-      }
-      if (!kv) return json({ error: 'KV storage not configured.' }, 500);
-      const rec = await verifyStudent(kv, body.email, body.passHash);
-      if (!rec) return json({ error: 'Login required.' }, 401);
-
-      const approved = new Set(rec.user.approvedBatches || []);
-      const allowedVideos = PROTECTED_VIDEOS.filter((v) => approved.has(v.batch));
-      return json({
-        videos: allowedVideos,
-        approvedBatches: rec.user.approvedBatches || []
-      });
-    }
-
-    // 6. ADMIN: LIST ALL USERS
-    if (path === '/api/admin/users' && request.method === 'GET') {
-      if (!isAdmin(request, env)) return json({ error: 'Unauthorized' }, 401);
-      if (!kv) return json({});
-      const list = await kv.list();
-      const users = {};
-      for (const k of list.keys) {
-        if (k.name.startsWith('payment:')) continue;
-        const raw = await kv.get(k.name);
-        if (raw) {
-          const cleanKey = k.name.startsWith('user:') ? k.name.slice(5) : k.name;
-          const parsed = JSON.parse(raw);
-          if (parsed && parsed.email) {
-            users[cleanKey] = {
-              name: parsed.name,
-              phone: parsed.phone,
-              email: parsed.email,
-              joinedAt: parsed.joinedAt || '',
-              approvedBatches: parsed.approvedBatches || []
-            };
+          if (!screenshotDataUrl.startsWith('data:image/')) {
+            return json({ error: 'Please upload a valid payment screenshot image.' }, 400);
           }
+
+          const paymentId = 'pay-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+          const paymentRecord = {
+            id: paymentId,
+            userKey: rec.key,
+            name: rec.user.name,
+            phone: rec.user.phone,
+            email: rec.user.email,
+            batchKey,
+            batchName,
+            amount,
+            payerUpiId,
+            utrOrConfirmUpi,
+            screenshotDataUrl,
+            status: 'pending',
+            submittedAt: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
+          };
+          await fbFetch(fb, `/payments/${paymentId}`, { method: 'PUT', body: paymentRecord });
+          return json({ ok: true, paymentId, status: 'pending' });
+        }
+
+        // 5. PROTECTED LECTURE LINKS (ONLY SERVED AFTER ADMIN APPROVAL OR WITH ADMIN PIN)
+        if (path === '/api/batch/lectures' && request.method === 'POST') {
+          const body = await request.json().catch(() => ({}));
+          if (isAdmin(request, env)) {
+            return json({ videos: PROTECTED_VIDEOS, isAdmin: true });
+          }
+          const rec = await verifyStudent(fb, body.email, body.passHash);
+          if (!rec) return json({ error: 'Login required.' }, 401);
+
+          const approved = new Set(rec.user.approvedBatches || []);
+          const allowedVideos = PROTECTED_VIDEOS.filter((v) => approved.has(v.batch));
+          return json({
+            videos: allowedVideos,
+            approvedBatches: rec.user.approvedBatches || []
+          });
+        }
+
+        // 6. ADMIN: LIST ALL USERS
+        if (path === '/api/admin/users' && request.method === 'GET') {
+          if (!isAdmin(request, env)) return json({ error: 'Unauthorized' }, 401);
+          const rawUsers = (await fbFetch(fb, '/users')) || {};
+          const users = {};
+          for (const [k, u] of Object.entries(rawUsers)) {
+            if (u && u.email) {
+              users[k] = {
+                name: u.name,
+                phone: u.phone,
+                email: u.email,
+                joinedAt: u.joinedAt || '',
+                approvedBatches: u.approvedBatches || []
+              };
+            }
+          }
+          return json(users);
+        }
+
+        // 7. ADMIN: DELETE USER
+        if (path === '/api/admin/users' && request.method === 'DELETE') {
+          if (!isAdmin(request, env)) return json({ error: 'Unauthorized' }, 401);
+          const body = await request.json().catch(() => ({}));
+          if (body.key) {
+            await fbFetch(fb, `/users/${body.key}`, { method: 'DELETE' });
+          }
+          return json({ ok: true });
+        }
+
+        // 8. ADMIN: LIST ALL PAYMENT REQUESTS
+        if (path === '/api/admin/payments' && request.method === 'GET') {
+          if (!isAdmin(request, env)) return json({ error: 'Unauthorized' }, 401);
+          const rawPayments = (await fbFetch(fb, '/payments')) || {};
+          const payments = Object.values(rawPayments).filter(Boolean);
+          payments.sort((a, b) => String(b.id).localeCompare(String(a.id)));
+          return json(payments);
+        }
+
+        // 9. ADMIN: APPROVE OR REJECT PAYMENT
+        if (path === '/api/admin/payments/decision' && request.method === 'POST') {
+          if (!isAdmin(request, env)) return json({ error: 'Unauthorized' }, 401);
+          const body = await request.json().catch(() => ({}));
+          const paymentId = String(body.paymentId || '').trim();
+          const action = body.action === 'approve' ? 'approve' : 'reject';
+
+          const pay = await fbFetch(fb, `/payments/${paymentId}`);
+          if (!pay) return json({ error: 'Payment request not found' }, 404);
+
+          pay.status = action === 'approve' ? 'approved' : 'rejected';
+          pay.reviewedAt = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+          await fbFetch(fb, `/payments/${paymentId}`, { method: 'PUT', body: pay });
+
+          const userKey = pay.userKey || emailToKey(pay.email);
+          const user = await fbFetch(fb, `/users/${userKey}`);
+          if (user) {
+            const set = new Set(user.approvedBatches || []);
+            if (action === 'approve') {
+              set.add(pay.batchKey);
+            } else {
+              set.delete(pay.batchKey);
+            }
+            user.approvedBatches = Array.from(set);
+            await fbFetch(fb, `/users/${userKey}`, { method: 'PUT', body: user });
+          }
+          return json({ ok: true, status: pay.status });
         }
       }
-      return json(users);
+
+      return env.ASSETS.fetch(request);
+    } catch (err) {
+      return json({ error: err && err.message ? err.message : 'Server error' }, 500);
     }
-
-    // 7. ADMIN: DELETE USER
-    if (path === '/api/admin/users' && request.method === 'DELETE') {
-      if (!isAdmin(request, env)) return json({ error: 'Unauthorized' }, 401);
-      const body = await request.json().catch(() => ({}));
-      if (kv && body.key) {
-        await kv.delete('user:' + body.key);
-        await kv.delete(body.key);
-      }
-      return json({ ok: true });
-    }
-
-    // 8. ADMIN: GRANT OR REVOKE BATCH ACCESS DIRECTLY
-    if (path === '/api/admin/grant-batch' && request.method === 'POST') {
-      if (!isAdmin(request, env)) return json({ error: 'Unauthorized' }, 401);
-      const body = await request.json().catch(() => ({}));
-      const rec = await getUserRecord(kv, body.userKey);
-      if (!rec) return json({ error: 'Student not found' }, 404);
-      const batchKey = String(body.batchKey || '').trim();
-      const set = new Set(rec.user.approvedBatches || []);
-      if (body.grant) {
-        set.add(batchKey);
-      } else {
-        set.delete(batchKey);
-      }
-      rec.user.approvedBatches = Array.from(set);
-      await saveUserRecord(kv, rec);
-      return json({ ok: true, approvedBatches: rec.user.approvedBatches });
-    }
-
-    // 9. ADMIN: LIST ALL PAYMENT REQUESTS
-    if (path === '/api/admin/payments' && request.method === 'GET') {
-      if (!isAdmin(request, env)) return json({ error: 'Unauthorized' }, 401);
-      if (!kv) return json([]);
-      const list = await kv.list({ prefix: 'payment:' });
-      const payments = [];
-      for (const k of list.keys) {
-        const raw = await kv.get(k.name);
-        if (raw) payments.push(JSON.parse(raw));
-      }
-      payments.sort((a, b) => String(b.id).localeCompare(String(a.id)));
-      return json(payments);
-    }
-
-    // 10. ADMIN: APPROVE OR REJECT PAYMENT
-    if (path === '/api/admin/payments/decision' && request.method === 'POST') {
-      if (!isAdmin(request, env)) return json({ error: 'Unauthorized' }, 401);
-      const body = await request.json().catch(() => ({}));
-      const paymentId = String(body.paymentId || '').trim();
-      const action = body.action === 'approve' ? 'approve' : 'reject';
-
-      const rawPay = await kv.get('payment:' + paymentId);
-      if (!rawPay) return json({ error: 'Payment request not found' }, 404);
-      const pay = JSON.parse(rawPay);
-      pay.status = action === 'approve' ? 'approved' : 'rejected';
-      pay.reviewedAt = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
-      await kv.put('payment:' + paymentId, JSON.stringify(pay));
-
-      const rec = await getUserRecord(kv, pay.userKey || emailToKey(pay.email));
-      if (rec) {
-        const set = new Set(rec.user.approvedBatches || []);
-        if (action === 'approve') {
-          set.add(pay.batchKey);
-        } else {
-          set.delete(pay.batchKey);
-        }
-        rec.user.approvedBatches = Array.from(set);
-        await saveUserRecord(kv, rec);
-      }
-      return json({ ok: true, status: pay.status });
-    }
-
-    return env.ASSETS.fetch(request);
   }
 };
