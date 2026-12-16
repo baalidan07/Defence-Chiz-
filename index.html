@@ -2389,26 +2389,52 @@ header > div:first-child > div:last-child {
       }
 
       // Load / Save State
-      function loadState() {
-        try {
-          const raw = localStorage.getItem(STORAGE_KEY);
-          if (!raw) return getDefaultState();
-          const parsed = JSON.parse(raw);
-          const def = getDefaultState();
-          return {
-            config: Object.assign({}, def.config, parsed.config || {}),
-            activeSubjectId: parsed.activeSubjectId || (parsed.subjects && parsed.subjects[0] ? parsed.subjects[0].id : def.activeSubjectId),
-            subjects: Array.isArray(parsed.subjects) && parsed.subjects.length ? parsed.subjects : def.subjects,
-            videos: Array.isArray(parsed.videos) ? parsed.videos : def.videos,
-            batches: Array.isArray(parsed.batches) ? parsed.batches : def.batches,
-            testSeries: Array.isArray(parsed.testSeries) ? parsed.testSeries : def.testSeries,
-            cart: Array.isArray(parsed.cart) ? parsed.cart : []
-          };
-        } catch (e) {
-          return getDefaultState();
-        }
-      }
-
+   function loadState() {
+     const def = getDefaultState();
+     const embeddedSig = JSON.stringify(EMBEDDED_SITE_STATE || {});
+     try {
+       const savedSig = localStorage.getItem(STORAGE_KEY + '_sig');
+       const raw = localStorage.getItem(STORAGE_KEY);
+       if (!raw) {
+         localStorage.setItem(STORAGE_KEY + '_sig', embeddedSig);
+         return def;
+       }
+       const parsed = JSON.parse(raw);
+       if (savedSig !== embeddedSig) {
+         const progressMap = {};
+         (parsed.videos || []).forEach((v) => {
+           progressMap[v.id] = { completed: v.completed, bookmarked: v.bookmarked, notes: v.notes };
+         });
+         def.videos.forEach((v) => {
+           if (progressMap[v.id]) {
+             v.completed = progressMap[v.id].completed;
+             v.bookmarked = progressMap[v.id].bookmarked;
+             if (progressMap[v.id].notes) v.notes = progressMap[v.id].notes;
+           }
+         });
+         const testMap = {};
+         (parsed.testSeries || []).forEach((t) => { testMap[t.id] = t.attempted; });
+         def.testSeries.forEach((t) => {
+           if (typeof testMap[t.id] === 'number') t.attempted = testMap[t.id];
+         });
+         def.cart = Array.isArray(parsed.cart) ? parsed.cart : [];
+         localStorage.setItem(STORAGE_KEY + '_sig', embeddedSig);
+         localStorage.setItem(STORAGE_KEY, JSON.stringify(def));
+         return def;
+       }
+       return {
+         config: Object.assign({}, def.config, parsed.config || {}),
+         activeSubjectId: parsed.activeSubjectId || (parsed.subjects && parsed.subjects[0] ? parsed.subjects[0].id : def.activeSubjectId),
+         subjects: Array.isArray(parsed.subjects) && parsed.subjects.length ? parsed.subjects : def.subjects,
+         videos: Array.isArray(parsed.videos) ? parsed.videos : def.videos,
+         batches: Array.isArray(parsed.batches) ? parsed.batches : def.batches,
+         testSeries: Array.isArray(parsed.testSeries) ? parsed.testSeries : def.testSeries,
+         cart: Array.isArray(parsed.cart) ? parsed.cart : []
+       };
+     } catch (e) {
+       return def;
+     }
+   }
       let state = loadState();
       // Public visitors always start in Student View until unlocked via #admin + PIN
       state.config.adminMode = false;
