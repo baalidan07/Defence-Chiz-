@@ -58,7 +58,18 @@ function json(data, status = 200) {
 }
 
 function getKV(env) {
-  return env.USERS_KV || env.RAGDA_KV || env.KV || env.DB;
+  if (!env || typeof env !== 'object') return null;
+  const known = ['USERS_KV', 'RAGDA_KV', 'RAGDA_USERS', 'STUDENTS_KV', 'USERS', 'KV', 'DB'];
+  for (const name of known) {
+    if (env[name] && typeof env[name].get === 'function') return env[name];
+  }
+  for (const key of Object.keys(env)) {
+    const val = env[key];
+    if (val && typeof val.get === 'function' && typeof val.put === 'function' && typeof val.list === 'function') {
+      return val;
+    }
+  }
+  return null;
 }
 
 function isAdmin(request, env) {
