@@ -1972,11 +1972,16 @@ header > div:first-child > div:last-child {
 
         <!-- ADMIN PAYMENT APPROVAL QUEUE -->
      <div class="space-y-2.5 border-t border-tac pt-4">
-       <div class="flex items-center justify-between">
+       <div class="flex items-center justify-between gap-2">
          <h4 class="text-xs font-bold text-acc uppercase tracking-wider">Payment Verification Requests (<span id="adminPendingPayCount">0</span> Pending)</h4>
          <button type="button" id="refreshPaymentsBtn" class="text-xs text-acc hover:underline font-semibold cursor-pointer">Refresh Payments</button>
        </div>
-       <div id="adminPaymentsList" class="space-y-2.5 max-h-72 overflow-y-auto pr-1 text-xs">
+       <div class="flex flex-wrap items-center gap-1.5" id="adminPayFilterTabs">
+         <button type="button" data-pay-tab="pending" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-acc text-slate-950 cursor-pointer">Pending (<span id="payTabCountPending">0</span>)</button>
+         <button type="button" data-pay-tab="approved" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-main border border-tac text-sub hover:text-white cursor-pointer">Approved (<span id="payTabCountApproved">0</span>)</button>
+         <button type="button" data-pay-tab="rejected" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-main border border-tac text-sub hover:text-white cursor-pointer">Rejected (<span id="payTabCountRejected">0</span>)</button>
+       </div>
+       <div id="adminPaymentsList" class="space-y-2.5 max-h-80 overflow-y-auto pr-1 text-xs">
          <p class="text-mut">Loading payment submissions...</p>
        </div>
      </div>
@@ -4617,7 +4622,128 @@ document.querySelectorAll('a[href="#home"], a[href="#live-batches"], a[href="#wh
     }
   };
 
-  // Admin Payment Verification List Loader
+  // Admin Payment Verification List Loader (with Pending / Approved / Rejected tabs)
+  let activePayTab = 'pending';
+  let cachedAdminPayments = [];
+
+  function escPay(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function updatePayTabStyles() {
+    document.querySelectorAll('#adminPayFilterTabs [data-pay-tab]').forEach((btn) => {
+      const isActive = btn.getAttribute('data-pay-tab') === activePayTab;
+      btn.className = isActive
+        ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-acc text-slate-950 cursor-pointer'
+        : 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-main border border-tac text-sub hover:text-white cursor-pointer';
+    });
+  }
+
+  function renderAdminPayments() {
+    const box = document.getElementById('adminPaymentsList');
+    if (!box) return;
+
+    const pendingItems = cachedAdminPayments.filter((p) => (p.status || 'pending') === 'pending');
+    const approvedItems = cachedAdminPayments.filter((p) => p.status === 'approved');
+    const rejectedItems = cachedAdminPayments.filter((p) => p.status === 'rejected');
+
+    const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val); };
+    setTxt('adminPendingPayCount', pendingItems.length);
+    setTxt('payTabCountPending', pendingItems.length);
+    setTxt('payTabCountApproved', approvedItems.length);
+    setTxt('payTabCountRejected', rejectedItems.length);
+
+    updatePayTabStyles();
+
+    const visible = activePayTab === 'approved'
+      ? approvedItems
+      : (activePayTab === 'rejected' ? rejectedItems : pendingItems);
+
+    box.scrollTop = 0;
+
+    if (!visible.length) {
+      const emptyLabel = activePayTab === 'pending'
+        ? 'No pending payment requests right now.'
+        : (activePayTab === 'approved' ? 'No approved payments yet.' : 'No rejected payments.');
+      box.innerHTML = `<p class="text-mut py-3 text-center bg-main/50 rounded-xl border border-tac">${emptyLabel}</p>`;
+      return;
+    }
+
+    const adminPin = document.getElementById('cfgAdminPin')?.value || 'CDSRAGDA07';
+
+    box.innerHTML = visible.map((p) => {
+      const status = p.status || 'pending';
+      const statusBadge = status === 'approved'
+        ? '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-bold shrink-0">APPROVED</span>'
+        : (status === 'rejected'
+          ? '<span class="px-2 py-0.5 rounded bg-red-500/20 text-red-300 text-[10px] font-bold shrink-0">REJECTED</span>'
+          : '<span class="px-2 py-0.5 rounded bg-acc-soft text-acc text-[10px] font-bold shrink-0">PENDING</span>');
+
+      const approveBtn = status !== 'approved'
+        ? `<button type="button" data-pay-approve="${escPay(p.id)}" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] cursor-pointer">${status === 'rejected' ? '✓ Approve Instead' : '✓ Approve Access'}</button>`
+        : '';
+      const rejectBtn = status !== 'rejected'
+        ? `<button type="button" data-pay-reject="${escPay(p.id)}" class="px-3 py-1.5 rounded-lg bg-red-600/90 hover:bg-red-500 text-white font-bold text-[11px] cursor-pointer">${status === 'approved' ? '✕ Revoke Access' : '✕ Reject'}</button>`
+        : '';
+
+      return `
+        <div class="p-3 rounded-xl bg-main border border-tac space-y-2">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="font-bold text-white truncate">${escPay(p.name)} <span class="text-acc font-normal">(${escPay(p.phone)})</span></div>
+              <div class="text-[11px] text-sub truncate">${escPay(p.email)} · ${escPay(p.submittedAt || '')}</div>
+              <div class="text-[11px] font-bold text-amber-400 mt-0.5">${escPay(p.batchName)} — ₹${escPay(p.amount)}</div>
+            </div>
+            ${statusBadge}
+          </div>
+          <div class="p-2 rounded-lg bg-card border border-tac text-[11px] text-sub space-y-0.5">
+            <div><span class="text-white font-semibold">Payer UPI ID:</span> ${escPay(p.payerUpiId)}</div>
+            <div><span class="text-white font-semibold">Confirm UPI / UTR:</span> ${escPay(p.utrOrConfirmUpi)}</div>
+          </div>
+          ${p.screenshotDataUrl ? `
+            <div>
+              <a href="${escPay(p.screenshotDataUrl)}" target="_blank" rel="noopener noreferrer" class="inline-block">
+                <img src="${escPay(p.screenshotDataUrl)}" alt="Payment Proof" class="max-h-36 rounded-lg border border-tac hover:border-amber-400 transition">
+              </a>
+            </div>
+          ` : ''}
+          <div class="flex flex-wrap items-center gap-2 pt-1">${approveBtn}${rejectBtn}</div>
+        </div>
+      `;
+    }).join('');
+
+    box.querySelectorAll('[data-pay-approve], [data-pay-reject]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const isApprove = btn.hasAttribute('data-pay-approve');
+        const paymentId = btn.getAttribute(isApprove ? 'data-pay-approve' : 'data-pay-reject');
+        btn.disabled = true;
+        try {
+          const res = await fetch('/api/admin/payments/decision', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-admin-pin': adminPin },
+            body: JSON.stringify({ paymentId, action: isApprove ? 'approve' : 'reject' })
+          });
+          if (res.ok) {
+            const target = cachedAdminPayments.find((x) => x.id === paymentId);
+            if (target) target.status = isApprove ? 'approved' : 'rejected';
+            renderAdminPayments();
+            refreshAccessFromServer();
+            loadAdminPayments();
+          } else {
+            btn.disabled = false;
+          }
+        } catch (e) {
+          btn.disabled = false;
+        }
+      });
+    });
+  }
+
   async function loadAdminPayments() {
     const box = document.getElementById('adminPaymentsList');
     if (!box) return;
@@ -4630,78 +4756,28 @@ document.querySelectorAll('a[href="#home"], a[href="#live-batches"], a[href="#wh
         box.innerHTML = '<p class="text-red-400">Unauthorized.</p>';
         return;
       }
-      const payments = await res.json();
-      const pendingCount = payments.filter((p) => p.status === 'pending').length;
-      document.getElementById('adminPendingPayCount').textContent = String(pendingCount);
-
-      if (!payments.length) {
-        box.innerHTML = '<p class="text-mut">No payment requests submitted yet.</p>';
-        return;
-      }
-
-      box.innerHTML = payments.map((p) => {
-        const statusBadge = p.status === 'approved'
-          ? '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">APPROVED</span>'
-          : (p.status === 'rejected'
-            ? '<span class="px-2 py-0.5 rounded bg-red-500/20 text-red-300 text-[10px] font-bold">REJECTED</span>'
-            : '<span class="px-2 py-0.5 rounded bg-acc-soft text-acc text-[10px] font-bold">PENDING</span>');
-
-        return `
-          <div class="p-3 rounded-xl bg-main border border-tac space-y-2">
-            <div class="flex items-start justify-between gap-2">
-              <div class="min-w-0">
-                <div class="font-bold text-white truncate">${p.name} <span class="text-acc font-normal">(${p.phone})</span></div>
-                <div class="text-[11px] text-sub truncate">${p.email} · ${p.submittedAt || ''}</div>
-                <div class="text-[11px] font-bold text-amber-400 mt-0.5">${p.batchName} — ₹${p.amount}</div>
-              </div>
-              ${statusBadge}
-            </div>
-            <div class="p-2 rounded-lg bg-card border border-tac text-[11px] text-sub space-y-0.5">
-              <div><span class="text-white font-semibold">Payer UPI ID:</span> ${p.payerUpiId}</div>
-              <div><span class="text-white font-semibold">Confirm UPI / UTR:</span> ${p.utrOrConfirmUpi}</div>
-            </div>
-            ${p.screenshotDataUrl ? `
-              <div>
-                <a href="${p.screenshotDataUrl}" target="_blank" rel="noopener noreferrer" class="inline-block">
-                  <img src="${p.screenshotDataUrl}" alt="Payment Proof" class="max-h-36 rounded-lg border border-tac hover:border-amber-400 transition">
-                </a>
-              </div>
-            ` : ''}
-            <div class="flex items-center gap-2 pt-1">
-              <button type="button" data-pay-approve="${p.id}" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] cursor-pointer">
-                ✓ Approve Access
-              </button>
-              <button type="button" data-pay-reject="${p.id}" class="px-3 py-1.5 rounded-lg bg-red-600/90 hover:bg-red-500 text-white font-bold text-[11px] cursor-pointer">
-                ✕ Reject / Revoke
-              </button>
-            </div>
-          </div>
-        `;
-      }).join('');
-
-      box.querySelectorAll('[data-pay-approve], [data-pay-reject]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          const isApprove = btn.hasAttribute('data-pay-approve');
-          const paymentId = btn.getAttribute(isApprove ? 'data-pay-approve' : 'data-pay-reject');
-          btn.disabled = true;
-          await fetch('/api/admin/payments/decision', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'x-admin-pin': adminPin },
-            body: JSON.stringify({ paymentId, action: isApprove ? 'approve' : 'reject' })
-          });
-          loadAdminPayments();
-          refreshAccessFromServer();
-        });
-      });
+      const data = await res.json();
+      cachedAdminPayments = Array.isArray(data) ? data : [];
+      renderAdminPayments();
     } catch (e) {
       box.innerHTML = '<p class="text-red-400">Failed to load payments.</p>';
     }
   }
 
+  document.querySelectorAll('#adminPayFilterTabs [data-pay-tab]').forEach((tabBtn) => {
+    tabBtn.addEventListener('click', () => {
+      activePayTab = tabBtn.getAttribute('data-pay-tab');
+      renderAdminPayments();
+    });
+  });
+
   const refreshPayBtn = document.getElementById('refreshPaymentsBtn');
   if (refreshPayBtn) refreshPayBtn.addEventListener('click', loadAdminPayments);
   const settingsBtn = document.getElementById('openSettingsBtn');
-  if (settingsBtn) settingsBtn.addEventListener('click', loadAdminPayments);
+  if (settingsBtn) settingsBtn.addEventListener('click', () => {
+    activePayTab = 'pending';
+    loadAdminPayments();
+  });
 
   // Initial sync
   refreshAccessFromServer();
