@@ -2210,14 +2210,9 @@ header > div:first-child > div:last-child {
 
       <!-- QR Code Area (Grey for testing) -->
       <div class="flex flex-col items-center justify-center space-y-1.5">
-        <div id="paymentQrBox" style="width:196px;height:196px;background-color:#4b5563;" class="rounded-xl border-2 border-dashed border-slate-400 flex flex-col items-center justify-center p-3 text-center shadow-inner overflow-hidden">
-          <img id="paymentQrImg" src="" alt="Payment QR Code" class="hidden w-full h-full object-contain rounded-lg">
-          <div id="paymentQrPlaceholder" class="space-y-1.5 text-slate-200">
-            <svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="mx-auto opacity-85"><rect width="5" height="5" x="3" y="3" rx="1"></rect><rect width="5" height="5" x="16" y="3" rx="1"></rect><rect width="5" height="5" x="3" y="16" rx="1"></rect><path d="M21 16h-3a2 2 0 0 0-2 2v3"></path><path d="M21 21v.01"></path><path d="M12 7v3a2 2 0 0 1-2 2H7"></path><path d="M3 12h.01"></path><path d="M12 3h.01"></path><path d="M12 16v.01"></path><path d="M16 12h1"></path><path d="M21 12v.01"></path><path d="M12 21v-1"></path></svg>
-            <div class="text-[11px] font-extrabold tracking-wider uppercase">QR CODE AREA</div>
-            <div class="text-[10px] text-slate-300">(Grey Placeholder for Testing)</div>
-          </div>
-        </div>
+      <div id="paymentQrBox" style="width:210px;height:210px;background-color:#ffffff;" class="rounded-xl border-2 border-amber-400/60 flex items-center justify-center p-2 shadow-inner overflow-hidden shrink-0">
+  <img id="paymentQrImg" src="./qr.jpg" alt="Payment QR Code" class="w-full h-full object-contain rounded-lg">
+</div>
         <p class="text-[11px] text-sub">Scan the QR above to pay, then fill the 2 blanks &amp; upload screenshot below</p>
       </div>
 
