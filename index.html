@@ -4291,18 +4291,8 @@ document.querySelectorAll('a[href="#home"], a[href="#live-batches"], a[href="#wh
   <script>
 (function () {
   const SESSION_KEY = 'ragda_logged_in_user_v1';
- const ACCESS_CACHE_KEY = 'ragda_access_cache_v1';
   let approvedBatches = [];
   let studentPayments = [];
-
-  try {
-    const curSess = JSON.parse(localStorage.getItem('ragda_logged_in_user_v1') || 'null');
-    const cached = JSON.parse(localStorage.getItem(ACCESS_CACHE_KEY) || 'null');
-    if (curSess && curSess.email && cached && cached.email === curSess.email) {
-      approvedBatches = Array.isArray(cached.approvedBatches) ? cached.approvedBatches : [];
-      studentPayments = Array.isArray(cached.payments) ? cached.payments : [];
-    }
-  } catch (e) {}
   let compressedScreenshotDataUrl = '';
 
   function getSession() {
@@ -4338,37 +4328,11 @@ document.querySelectorAll('a[href="#home"], a[href="#live-batches"], a[href="#wh
   if (cartBtn) cartBtn.classList.add('hidden');
 
   // Sync server-verified access & payment status
- async function refreshAccessFromServer() {
+  async function refreshAccessFromServer() {
     const sess = getSession();
     if (!sess || !sess.email || !sess.passHash) {
       approvedBatches = [];
       studentPayments = [];
-      try { localStorage.removeItem(ACCESS_CACHE_KEY); } catch (e) {}
-      updateBatchCardsLockUI();
-      return;
-    }
-    updateBatchCardsLockUI();
-    try {
-      const res = await fetch('/api/user/access', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: sess.email, passHash: sess.passHash })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        approvedBatches = Array.isArray(data.approvedBatches) ? data.approvedBatches : [];
-        studentPayments = Array.isArray(data.payments) ? data.payments : [];
-        try {
-          localStorage.setItem(ACCESS_CACHE_KEY, JSON.stringify({
-            email: sess.email,
-            approvedBatches,
-            payments: studentPayments
-          }));
-        } catch (e) {}
-        updateBatchCardsLockUI();
-      }
-    } catch (e) {}
-  }
       updateBatchCardsLockUI();
       return;
     }
