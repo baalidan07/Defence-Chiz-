@@ -259,7 +259,9 @@ export default {
           if (!rec) return json({ error: 'Login required.' }, 401);
 
           const approved = new Set(rec.user.approvedBatches || []);
-          const allowedVideos = PROTECTED_VIDEOS.filter((v) => approved.has(v.batch));
+         const allowedVideos = PROTECTED_VIDEOS.filter((v) =>
+         approved.has(v.batch) || (v.batch === 'ota' && approved.has('nda'))
+       );
           return json({
             videos: allowedVideos,
             approvedBatches: rec.user.approvedBatches || []
