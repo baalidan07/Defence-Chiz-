@@ -3966,47 +3966,66 @@ function ensureMathSubjects() {
   }
 }
 
+function subjectBelongsToBatch(s, mode) {
+const b = s.batch || 'ota';
+if (mode === 'nda') return b === 'nda' || b === 'ota';
+return b === mode;
+}
+
+window._ragdaSetVideoUrls = function (urlMap, keepExisting) {
+state.videos.forEach((v) => {
+if (urlMap && urlMap[v.id]) {
+v.url = urlMap[v.id];
+} else if (!keepExisting) {
+v.url = '';
+}
+});
+renderAll();
+};
+
 window.openBatchSection = function (mode) {
-  window._kiloBatchMode = mode;
-  if (mode === 'math') ensureMathSubjects();
-  const matching = state.subjects.filter((s) => (s.batch || 'ota') === mode);
-  if (matching.length && !matching.some((s) => s.id === state.activeSubjectId)) {
-    state.activeSubjectId = matching[0].id;
-  }
-  const heading = document.querySelector('#kilo-hub h2');
-  if (heading) {
-    heading.textContent = mode === 'math'
-      ? 'Kilo Math Batch — Subject Sections & Video Library'
-      : 'Kilo OTA Batch — Subject Sections & Video Library';
-  }
-  renderAll();
-  if (typeof window.openKiloPage === 'function') window.openKiloPage();
+window._kiloBatchMode = mode;
+if (mode === 'math') ensureMathSubjects();
+const matching = state.subjects.filter((s) => subjectBelongsToBatch(s, mode));
+if (matching.length && !matching.some((s) => s.id === state.activeSubjectId)) {
+state.activeSubjectId = matching[0].id;
+}
+const heading = document.querySelector('#kilo-hub h2');
+if (heading) {
+heading.textContent = mode === 'math'
+? 'Kilo Math Batch — Subject Sections & Video Library'
+: (mode === 'nda'
+? 'Lima Batch (NDA-1 2027) — Subject Sections & Video Library'
+: 'Kilo OTA Batch — Subject Sections & Video Library');
+}
+renderAll();
+if (typeof window.openKiloPage === 'function') window.openKiloPage();
 };
 
 renderSubjects = function () {
-  origRenderSubjects();
-  const allowed = new Set(
-    state.subjects.filter((s) => (s.batch || 'ota') === window._kiloBatchMode).map((s) => s.id)
-  );
-  document.querySelectorAll('#subjectsGrid button[data-select-subject]').forEach((btn) => {
-    btn.style.display = allowed.has(btn.getAttribute('data-select-subject')) ? '' : 'none';
-  });
+origRenderSubjects();
+const allowed = new Set(
+state.subjects.filter((s) => subjectBelongsToBatch(s, window._kiloBatchMode)).map((s) => s.id)
+);
+document.querySelectorAll('#subjectsGrid button[data-select-subject]').forEach((btn) => {
+btn.style.display = allowed.has(btn.getAttribute('data-select-subject')) ? '' : 'none';
+});
 };
 
 renderBatches = function () {
-  origRenderBatches();
-  document.querySelectorAll('#batchesGrid > div').forEach((card) => {
-    const title = (card.querySelector('h3')?.textContent || '').toUpperCase();
-    const btn = card.querySelector('a[href="#kilo-hub"], button[data-open-kilo-hub]');
-    if (btn) {
-      const mode = title.includes('MATH') ? 'math' : 'ota';
-      btn.removeAttribute('onclick');
-      btn.addEventListener('click', function (e) {
-        e.preventDefault();
-        window.openBatchSection(mode);
-      });
-    }
-  });
+origRenderBatches();
+document.querySelectorAll('#batchesGrid > div').forEach((card) => {
+const title = (card.querySelector('h3')?.textContent || '').toUpperCase();
+const btn = card.querySelector('a[href="#kilo-hub"], button[data-open-kilo-hub]');
+if (btn) {
+const mode = title.includes('MATH') ? 'math' : ((title.includes('NDA') || title.includes('LIMA')) ? 'nda' : 'ota');
+btn.removeAttribute('onclick');
+btn.addEventListener('click', function (e) {
+e.preventDefault();
+window.openBatchSection(mode);
+});
+}
+});
 };
 
 document.getElementById('subjectForm').addEventListener('submit', () => {
@@ -4289,14 +4308,16 @@ document.querySelectorAll('a[href="#home"], a[href="#live-batches"], a[href="#wh
     return Boolean(btn && !btn.classList.contains('hidden')) || window.location.hash === '#admin';
   }
 
-  function getBatchKeyFromCard(card) {
+ function getBatchKeyFromCard(card) {
     const title = (card.querySelector('h3')?.textContent || '').toUpperCase();
     if (title.includes('OTA')) return 'ota';
     if (title.includes('MATH')) return 'math';
-    const btn = card.querySelector('[data-cart-batch]');
-    return btn ? btn.getAttribute('data-cart-batch') : 'ota';
+    if (title.includes('NDA') || title.includes('LIMA')) return 'nda';
+    const btn = card.querySelector('[data-cart-batch], [data-gated-open], [data-gated-buy]');
+    const existing = btn && (btn.getAttribute('data-cart-batch') || btn.getAttribute('data-gated-open') || btn.getAttribute('data-gated-buy'));
+    if (existing) return existing;
+    return card.dataset.batchKey || title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   }
-
   function getBatchPriceFromCard(card) {
     const txt = (card.querySelector('.text-xl')?.textContent || '0').replace(/[^\d]/g, '');
     return parseInt(txt, 10) || 0;
@@ -4334,6 +4355,7 @@ document.querySelectorAll('a[href="#home"], a[href="#live-batches"], a[href="#wh
     const admin = isAdminUnlocked();
     document.querySelectorAll('#batchesGrid > div').forEach((card) => {
       const batchKey = getBatchKeyFromCard(card);
+      card.dataset.batchKey = batchKey;
       const batchName = card.querySelector('h3')?.textContent || 'Batch';
       const price = getBatchPriceFromCard(card);
       const footerRight = card.querySelector('.border-t > div:last-child');
@@ -4559,6 +4581,21 @@ document.querySelectorAll('a[href="#home"], a[href="#live-batches"], a[href="#wh
   const origOpenKiloPage = window.openKiloPage;
   const origOpenBatchSection = window.openBatchSection;
 
+function getBatchMeta(mode) {
+    const cards = document.querySelectorAll('#batchesGrid > div');
+    for (const card of cards) {
+      if (getBatchKeyFromCard(card) === mode) {
+        return {
+          name: card.querySelector('h3')?.textContent || mode.toUpperCase(),
+          price: getBatchPriceFromCard(card)
+        };
+      }
+    }
+    if (mode === 'math') return { name: 'KILO MATH BATCH (CDS-1 2027)', price: 140 };
+    if (mode === 'nda') return { name: 'LIMA BATCH (NDA-1 2027)', price: 0 };
+    return { name: 'KILO OTA BATCH (CDS-1 2027)', price: 180 };
+  }
+
   async function hydrateApprovedVideos() {
     const sess = getSession();
     const adminPin = document.getElementById('cfgAdminPin')?.value || 'CDSRAGDA07';
@@ -4575,48 +4612,47 @@ document.querySelectorAll('a[href="#home"], a[href="#live-batches"], a[href="#wh
     const urlMap = {};
     (data.videos || []).forEach((v) => { urlMap[v.id] = v.url; });
 
+    const keepExisting = isAdminUnlocked();
     const raw = localStorage.getItem('ragda_journey_state_v3');
     if (raw) {
       const st = JSON.parse(raw);
       if (Array.isArray(st.videos)) {
         st.videos.forEach((v) => {
           if (urlMap[v.id]) v.url = urlMap[v.id];
+          else if (!keepExisting) v.url = '';
         });
         localStorage.setItem('ragda_journey_state_v3', JSON.stringify(st));
       }
+    }
+    if (typeof window._ragdaSetVideoUrls === 'function') {
+      window._ragdaSetVideoUrls(urlMap, keepExisting);
     }
   }
 
   window.openBatchSection = async function (mode) {
     const targetMode = mode || 'ota';
     if (!isAdminUnlocked() && !approvedBatches.includes(targetMode)) {
-      const batchName = targetMode === 'math' ? 'KILO MATH BATCH (CDS-1 2027)' : 'KILO OTA BATCH (CDS-1 2027)';
-      const price = targetMode === 'math' ? 140 : 180;
-      openPaymentModal(targetMode, batchName, price);
+      const meta = getBatchMeta(targetMode);
+      openPaymentModal(targetMode, meta.name, meta.price);
       return;
     }
     await hydrateApprovedVideos();
     if (typeof origOpenBatchSection === 'function') {
       origOpenBatchSection(targetMode);
     }
-    // Re-click active subject to refresh lecture URLs in memory
-    const activeBtn = document.querySelector('#subjectsGrid button.border-amber-400');
-    if (activeBtn) activeBtn.click();
   };
 
   window.openKiloPage = function () {
     const mode = window._kiloBatchMode || 'ota';
     if (!isAdminUnlocked() && !approvedBatches.includes(mode)) {
-      const batchName = mode === 'math' ? 'KILO MATH BATCH (CDS-1 2027)' : 'KILO OTA BATCH (CDS-1 2027)';
-      const price = mode === 'math' ? 140 : 180;
-      openPaymentModal(mode, batchName, price);
+      const meta = getBatchMeta(mode);
+      openPaymentModal(mode, meta.name, meta.price);
       return;
     }
     if (typeof origOpenKiloPage === 'function') {
       origOpenKiloPage();
     }
   };
-
   // Admin Payment Verification List Loader (with Pending / Approved / Rejected tabs)
   let activePayTab = 'pending';
   let cachedAdminPayments = [];
