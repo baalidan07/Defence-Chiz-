@@ -189,11 +189,24 @@ export default {
           const rec = await verifyStudent(fb, body.email, body.passHash);
           if (!rec) return json({ error: 'Unauthorized' }, 401);
 
-         const myPayments = Array.isArray(rec.user.myPayments) ? rec.user.myPayments : [];
-       return json({
-         approvedBatches: rec.user.approvedBatches || [],
-         payments: myPayments
-       });
+          const allPayments = (await fbFetch(fb, '/payments')) || {};
+          const myPayments = Object.values(allPayments)
+            .filter((p) => p && p.email === rec.user.email)
+            .map((p) => ({
+              id: p.id,
+              batchKey: p.batchKey,
+              batchName: p.batchName,
+              amount: p.amount,
+              payerUpiId: p.payerUpiId,
+              utrOrConfirmUpi: p.utrOrConfirmUpi,
+              status: p.status,
+              submittedAt: p.submittedAt
+            }));
+
+          return json({
+            approvedBatches: rec.user.approvedBatches || [],
+            payments: myPayments
+          });
         }
 
         // 4. SUBMIT PAYMENT PROOF (STUDENT)
@@ -233,20 +246,7 @@ export default {
             submittedAt: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
           };
           await fbFetch(fb, `/payments/${paymentId}`, { method: 'PUT', body: paymentRecord });
-          const summary = {
-         id: paymentId,
-         batchKey,
-         batchName,
-         amount,
-         payerUpiId,
-         utrOrConfirmUpi,
-         status: 'pending',
-         submittedAt: paymentRecord.submittedAt
-       };
-       const list = Array.isArray(rec.user.myPayments) ? rec.user.myPayments : [];
-       rec.user.myPayments = [summary, ...list.filter((p) => p && p.id !== paymentId)].slice(0, 20);
-       await fbFetch(fb, `${rec.base}/${rec.key}`, { method: 'PUT', body: rec.user });
-         return json({ ok: true, paymentId, status: 'pending' });
+          return json({ ok: true, paymentId, status: 'pending' });
         }
 
         // 5. PROTECTED LECTURE LINKS
@@ -334,12 +334,7 @@ export default {
               set.delete(pay.batchKey);
             }
             rec.user.approvedBatches = Array.from(set);
-           if (Array.isArray(rec.user.myPayments)) {
-           rec.user.myPayments = rec.user.myPayments.map((p) =>
-             p && p.id === paymentId ? Object.assign({}, p, { status: pay.status }) : p
-           );
-         }
-           await fbFetch(fb, `${rec.base}/${rec.key}`, { method: 'PUT', body: rec.user });
+            await fbFetch(fb, `${rec.base}/${rec.key}`, { method: 'PUT', body: rec.user });
           }
           return json({ ok: true, status: pay.status });
         }
