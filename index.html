@@ -4653,8 +4653,10 @@ function getBatchMeta(mode) {
       origOpenKiloPage();
     }
   };
-  // Admin Payment Verification List Loader (Grouped by Student + Pending / Approved / Rejected tabs)
+  // Admin Payment Verification List Loader (Compact Student List + Click-to-Open Detail View + Deduplicated Batches)
   let activePayTab = 'pending';
+  let selectedPersonKey = null;
+  let paySearchQuery = '';
   let cachedAdminPayments = [];
 
   function escPay(str) {
@@ -4674,6 +4676,32 @@ function getBatchMeta(mode) {
     const phone = String(p.phone || '').replace(/\D/g, '');
     const name = String(p.name || '').trim().toLowerCase();
     return 'np:' + name + '|' + phone;
+  }
+
+  function getBatchGroupKey(p) {
+    const bk = String(p.batchKey || '').trim().toLowerCase();
+    if (bk) return bk;
+    return String(p.batchName || '').trim().toLowerCase();
+  }
+
+  function ensurePaySearchBar() {
+    const box = document.getElementById('adminPaymentsList');
+    if (!box || !box.parentNode) return null;
+    let input = document.getElementById('adminPaySearchInput');
+    if (!input) {
+      input = document.createElement('input');
+      input.id = 'adminPaySearchInput';
+      input.type = 'text';
+      input.placeholder = 'Search student by name, email or phone...';
+      input.className = 'w-full px-3 py-2 rounded-lg bg-main border border-tac text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400';
+      box.parentNode.insertBefore(input, box);
+      input.addEventListener('input', () => {
+        paySearchQuery = input.value.trim().toLowerCase();
+        selectedPersonKey = null;
+        renderAdminPayments();
+      });
+    }
+    return input;
   }
 
   function groupPaymentsByPerson(items) {
@@ -4698,6 +4726,26 @@ function getBatchMeta(mode) {
     return Array.from(map.values());
   }
 
+  function dedupeItemsByBatch(items) {
+    const sorted = items.slice().sort((a, b) => String(b.id || '').localeCompare(String(a.id || '')));
+    const map = new Map();
+    sorted.forEach((p) => {
+      const bKey = getBatchGroupKey(p);
+      if (!map.has(bKey)) {
+        map.set(bKey, {
+          batchKey: bKey,
+          latest: p,
+          allIds: [],
+          count: 0
+        });
+      }
+      const entry = map.get(bKey);
+      entry.allIds.push(p.id);
+      entry.count += 1;
+    });
+    return Array.from(map.values());
+  }
+
   function updatePayTabStyles() {
     document.querySelectorAll('#adminPayFilterTabs [data-pay-tab]').forEach((btn) => {
       const isActive = btn.getAttribute('data-pay-tab') === activePayTab;
@@ -4711,7 +4759,7 @@ function getBatchMeta(mode) {
     const adminPin = document.getElementById('cfgAdminPin')?.value || 'CDSRAGDA07';
     if (triggerBtn) triggerBtn.disabled = true;
     try {
-      // Process sequentially so approving/rejecting multiple batches for one student does not overwrite KV
+      // Process sequentially so approving/rejecting multiple records doesn't overwrite KV
       for (const paymentId of paymentIds) {
         const res = await fetch('/api/admin/payments/decision', {
           method: 'POST',
@@ -4723,6 +4771,12 @@ function getBatchMeta(mode) {
           if (target) target.status = action === 'approve' ? 'approved' : 'rejected';
         }
       }
+      if (selectedPersonKey) {
+        const stillInTab = cachedAdminPayments.some(
+          (p) => getPersonGroupKey(p) === selectedPersonKey && (p.status || 'pending') === activePayTab
+        );
+        if (!stillInTab) selectedPersonKey = null;
+      }
       renderAdminPayments();
       refreshAccessFromServer();
       loadAdminPayments();
@@ -4731,9 +4785,71 @@ function getBatchMeta(mode) {
     }
   }
 
+  function renderBatchGroupCard(entry, idx) {
+    const p = entry.latest;
+    const status = p.status || 'pending';
+    const idsCsv = entry.allIds.join(',');
+    const dupNote = entry.count > 1 ? `<span class="px-1.5 py-0.5 rounded bg-main border border-tac text-[9px] text-sub font-semibold">${entry.count} submissions (latest shown)</span>` : '';
+
+    const statusBadge = status === 'approved'
+      ? '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-bold shrink-0">APPROVED</span>'
+      : (status === 'rejected'
+        ? '<span class="px-2 py-0.5 rounded bg-red-500/20 text-red-300 text-[10px] font-bold shrink-0">REJECTED</span>'
+        : '<span class="px-2 py-0.5 rounded bg-acc-soft text-acc text-[10px] font-bold shrink-0">PENDING</span>');
+
+    const approveBtn = status !== 'approved'
+      ? `<button type="button" data-pay-ids="${escPay(idsCsv)}" data-pay-action="approve" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] cursor-pointer">${status === 'rejected' ? '✓ Approve Instead' : '✓ Approve Batch'}</button>`
+      : '';
+    const rejectBtn = status !== 'rejected'
+      ? `<button type="button" data-pay-ids="${escPay(idsCsv)}" data-pay-action="reject" class="px-2.5 py-1.5 rounded-lg bg-red-600/90 hover:bg-red-500 text-white font-bold text-[11px] cursor-pointer">${status === 'approved' ? '✕ Revoke Batch' : '✕ Reject Batch'}</button>`
+      : '';
+
+    const safeShot = String(p.screenshotDataUrl || '').startsWith('data:image/') ? p.screenshotDataUrl : '';
+
+    return `
+      <div class="p-2.5 rounded-lg bg-card border border-tac space-y-2">
+        <div class="flex flex-wrap items-start justify-between gap-1.5">
+          <div class="min-w-0 space-y-0.5">
+            <div class="text-[11px] font-extrabold text-amber-400">${idx + 1}. ${escPay(p.batchName)} — ₹${escPay(p.amount)}</div>
+            <div class="flex flex-wrap items-center gap-1.5 text-[10px] text-mut">
+              <span>${escPay(p.submittedAt || '')}</span>
+              ${dupNote}
+            </div>
+          </div>
+          ${statusBadge}
+        </div>
+        <div class="text-[11px] text-sub space-y-0.5">
+          <div><span class="text-white font-semibold">Payer UPI ID:</span> ${escPay(p.payerUpiId)}</div>
+          <div><span class="text-white font-semibold">Confirm UPI / UTR:</span> ${escPay(p.utrOrConfirmUpi)}</div>
+        </div>
+        ${safeShot ? `
+          <div>
+            <a href="${escPay(safeShot)}" target="_blank" rel="noopener noreferrer" class="inline-block">
+              <img src="${escPay(safeShot)}" alt="Payment Proof" class="max-h-32 rounded-lg border border-tac hover:border-amber-400 transition">
+            </a>
+          </div>
+        ` : ''}
+        <div class="flex flex-wrap items-center gap-2 pt-0.5">${approveBtn}${rejectBtn}</div>
+      </div>
+    `;
+  }
+
+  function wireDecisionButtons(container) {
+    container.querySelectorAll('[data-pay-ids][data-pay-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const ids = (btn.getAttribute('data-pay-ids') || '').split(',').filter(Boolean);
+        const action = btn.getAttribute('data-pay-action');
+        if (ids.length && (action === 'approve' || action === 'reject')) {
+          applyPaymentDecisions(ids, action, btn);
+        }
+      });
+    });
+  }
+
   function renderAdminPayments() {
     const box = document.getElementById('adminPaymentsList');
     if (!box) return;
+    const searchInput = ensurePaySearchBar();
 
     const pendingItems = cachedAdminPayments.filter((p) => (p.status || 'pending') === 'pending');
     const approvedItems = cachedAdminPayments.filter((p) => p.status === 'approved');
@@ -4750,121 +4866,128 @@ function getBatchMeta(mode) {
     setTxt('payTabCountRejected', rejectedGroups.length);
 
     updatePayTabStyles();
+    box.scrollTop = 0;
 
-    const visibleGroups = activePayTab === 'approved'
+    // DETAIL VIEW: Opened when clicking a student's name
+    if (selectedPersonKey) {
+      const allPersonRecords = cachedAdminPayments.filter((p) => getPersonGroupKey(p) === selectedPersonKey);
+      if (!allPersonRecords.length) {
+        selectedPersonKey = null;
+      } else {
+        if (searchInput) searchInput.classList.add('hidden');
+        const sample = allPersonRecords[0];
+        const pName = sample.name || 'Student';
+        const pPhone = sample.phone || '';
+        const pEmail = sample.email || '';
+
+        const curRecords = allPersonRecords.filter((p) => (p.status || 'pending') === activePayTab);
+        const curBatches = dedupeItemsByBatch(curRecords);
+        const allCurIds = curRecords.map((x) => x.id).join(',');
+
+        let bulkHtml = '';
+        if (curBatches.length > 1) {
+          const bulkApprove = activePayTab !== 'approved'
+            ? `<button type="button" data-pay-ids="${escPay(allCurIds)}" data-pay-action="approve" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-[11px] cursor-pointer">✓ Approve All (${curBatches.length})</button>`
+            : '';
+          const bulkReject = activePayTab !== 'rejected'
+            ? `<button type="button" data-pay-ids="${escPay(allCurIds)}" data-pay-action="reject" class="px-3 py-1.5 rounded-lg bg-red-600/90 hover:bg-red-500 text-white font-extrabold text-[11px] cursor-pointer">${activePayTab === 'approved' ? `✕ Revoke All (${curBatches.length})` : `✕ Reject All (${curBatches.length})`}</button>`
+            : '';
+          bulkHtml = `<div class="flex flex-wrap items-center gap-2 pt-2 border-t border-tac">${bulkApprove}${bulkReject}</div>`;
+        }
+
+        // Collapsible section showing this student's batches in other statuses
+        const otherStatuses = ['pending', 'approved', 'rejected'].filter((st) => st !== activePayTab);
+        const otherBlocks = otherStatuses.map((st) => {
+          const stRecords = allPersonRecords.filter((p) => (p.status || 'pending') === st);
+          const stBatches = dedupeItemsByBatch(stRecords);
+          if (!stBatches.length) return '';
+          const label = st.charAt(0).toUpperCase() + st.slice(1);
+          return `
+            <details class="rounded-lg bg-main/60 border border-tac">
+              <summary class="px-3 py-2 cursor-pointer text-[11px] font-bold text-sub hover:text-white select-none">
+                ${label} Batches (${stBatches.length})
+              </summary>
+              <div class="p-2 pt-0 space-y-2">
+                ${stBatches.map((entry, idx) => renderBatchGroupCard(entry, idx)).join('')}
+              </div>
+            </details>
+          `;
+        }).filter(Boolean).join('');
+
+        const tabLabel = activePayTab.charAt(0).toUpperCase() + activePayTab.slice(1);
+        box.innerHTML = `
+          <div class="p-3 rounded-xl bg-main border border-tac space-y-3">
+            <div class="space-y-2 pb-2.5 border-b border-tac">
+              <button type="button" id="backToPayListBtn" class="px-2.5 py-1 rounded-lg bg-card border border-tac hover:border-amber-400 text-acc text-[11px] font-bold cursor-pointer inline-flex items-center gap-1">
+                ← Back to List
+              </button>
+              <div class="min-w-0">
+                <div class="font-extrabold text-sm text-white truncate">${escPay(pName)} <span class="text-acc font-semibold text-xs">(${escPay(pPhone)})</span></div>
+                <div class="text-[11px] text-sub truncate">${escPay(pEmail)}</div>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <div class="text-[10px] font-extrabold uppercase tracking-wider text-sub">${tabLabel} Batches (${curBatches.length})</div>
+              ${curBatches.length ? curBatches.map((entry, idx) => renderBatchGroupCard(entry, idx)).join('') : `<p class="text-mut text-[11px] py-2">No ${activePayTab} batches for this student.</p>`}
+            </div>
+            ${bulkHtml}
+            ${otherBlocks ? `<div class="space-y-2 pt-2 border-t border-tac">${otherBlocks}</div>` : ''}
+          </div>
+        `;
+
+        const backBtn = document.getElementById('backToPayListBtn');
+        if (backBtn) {
+          backBtn.addEventListener('click', () => {
+            selectedPersonKey = null;
+            renderAdminPayments();
+          });
+        }
+        wireDecisionButtons(box);
+        return;
+      }
+    }
+
+    // COMPACT STUDENT LIST VIEW: Only Name, Phone & Email
+    if (searchInput) searchInput.classList.remove('hidden');
+
+    let visibleGroups = activePayTab === 'approved'
       ? approvedGroups
       : (activePayTab === 'rejected' ? rejectedGroups : pendingGroups);
 
-    box.scrollTop = 0;
+    if (paySearchQuery) {
+      visibleGroups = visibleGroups.filter((g) =>
+        g.name.toLowerCase().includes(paySearchQuery) ||
+        g.email.toLowerCase().includes(paySearchQuery) ||
+        g.phone.toLowerCase().includes(paySearchQuery)
+      );
+    }
 
     if (!visibleGroups.length) {
-      const emptyLabel = activePayTab === 'pending'
-        ? 'No pending payment requests right now.'
-        : (activePayTab === 'approved' ? 'No approved payments yet.' : 'No rejected payments.');
+      const emptyLabel = paySearchQuery
+        ? 'No matching student found.'
+        : (activePayTab === 'pending'
+          ? 'No pending payment requests right now.'
+          : (activePayTab === 'approved' ? 'No approved payments yet.' : 'No rejected payments.'));
       box.innerHTML = `<p class="text-mut py-3 text-center bg-main/50 rounded-xl border border-tac">${emptyLabel}</p>`;
       return;
     }
 
-    const otherCountsByPerson = (gKey) => {
-      const parts = [];
-      if (activePayTab !== 'pending') {
-        const c = pendingItems.filter((x) => getPersonGroupKey(x) === gKey).length;
-        if (c) parts.push(`${c} Pending`);
-      }
-      if (activePayTab !== 'approved') {
-        const c = approvedItems.filter((x) => getPersonGroupKey(x) === gKey).length;
-        if (c) parts.push(`${c} Approved`);
-      }
-      if (activePayTab !== 'rejected') {
-        const c = rejectedItems.filter((x) => getPersonGroupKey(x) === gKey).length;
-        if (c) parts.push(`${c} Rejected`);
-      }
-      return parts.join(' · ');
-    };
-
-    box.innerHTML = visibleGroups.map((g) => {
-      const batchCountLabel = g.items.length === 1 ? '1 BATCH' : `${g.items.length} BATCHES`;
-      const otherNote = otherCountsByPerson(g.key);
-      const allIds = g.items.map((x) => x.id).join(',');
-
-      const groupBadge = activePayTab === 'approved'
-        ? `<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-bold shrink-0">APPROVED · ${batchCountLabel}</span>`
-        : (activePayTab === 'rejected'
-          ? `<span class="px-2 py-0.5 rounded bg-red-500/20 text-red-300 text-[10px] font-bold shrink-0">REJECTED · ${batchCountLabel}</span>`
-          : `<span class="px-2 py-0.5 rounded bg-acc-soft text-acc text-[10px] font-bold shrink-0">PENDING · ${batchCountLabel}</span>`);
-
-      const batchRowsHtml = g.items.map((p, idx) => {
-        const status = p.status || 'pending';
-        const approveBtn = status !== 'approved'
-          ? `<button type="button" data-pay-approve="${escPay(p.id)}" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] cursor-pointer">${status === 'rejected' ? '✓ Approve Instead' : '✓ Approve Batch'}</button>`
-          : '';
-        const rejectBtn = status !== 'rejected'
-          ? `<button type="button" data-pay-reject="${escPay(p.id)}" class="px-2.5 py-1.5 rounded-lg bg-red-600/90 hover:bg-red-500 text-white font-bold text-[11px] cursor-pointer">${status === 'approved' ? '✕ Revoke Batch' : '✕ Reject Batch'}</button>`
-          : '';
-
-        return `
-          <div class="p-2.5 rounded-lg bg-card border border-tac space-y-2">
-            <div class="flex flex-wrap items-center justify-between gap-1.5">
-              <div class="text-[11px] font-extrabold text-amber-400">${idx + 1}. ${escPay(p.batchName)} — ₹${escPay(p.amount)}</div>
-              <div class="text-[10px] text-mut">${escPay(p.submittedAt || '')}</div>
-            </div>
-            <div class="text-[11px] text-sub space-y-0.5">
-              <div><span class="text-white font-semibold">Payer UPI ID:</span> ${escPay(p.payerUpiId)}</div>
-              <div><span class="text-white font-semibold">Confirm UPI / UTR:</span> ${escPay(p.utrOrConfirmUpi)}</div>
-            </div>
-            ${p.screenshotDataUrl ? `
-              <div>
-                <a href="${escPay(p.screenshotDataUrl)}" target="_blank" rel="noopener noreferrer" class="inline-block">
-                  <img src="${escPay(p.screenshotDataUrl)}" alt="Payment Proof" class="max-h-32 rounded-lg border border-tac hover:border-amber-400 transition">
-                </a>
-              </div>
-            ` : ''}
-            <div class="flex flex-wrap items-center gap-2 pt-0.5">${approveBtn}${rejectBtn}</div>
-          </div>
-        `;
-      }).join('');
-
-      let bulkActionsHtml = '';
-      if (g.items.length > 1) {
-        const bulkApprove = activePayTab !== 'approved'
-          ? `<button type="button" data-pay-bulk-approve="${escPay(allIds)}" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-[11px] cursor-pointer">✓ Approve All (${g.items.length})</button>`
-          : '';
-        const bulkReject = activePayTab !== 'rejected'
-          ? `<button type="button" data-pay-bulk-reject="${escPay(allIds)}" class="px-3 py-1.5 rounded-lg bg-red-600/90 hover:bg-red-500 text-white font-extrabold text-[11px] cursor-pointer">${activePayTab === 'approved' ? `✕ Revoke All (${g.items.length})` : `✕ Reject All (${g.items.length})`}</button>`
-          : '';
-        bulkActionsHtml = `<div class="flex flex-wrap items-center gap-2 pt-2 border-t border-tac">${bulkApprove}${bulkReject}</div>`;
-      }
-
-      return `
-        <div class="p-3 rounded-xl bg-main border border-tac space-y-2.5">
-          <div class="flex items-start justify-between gap-2 pb-2 border-b border-tac">
-            <div class="min-w-0">
-              <div class="font-bold text-white truncate">${escPay(g.name)} <span class="text-acc font-normal">(${escPay(g.phone)})</span></div>
-              <div class="text-[11px] text-sub truncate">${escPay(g.email)}</div>
-              ${otherNote ? `<div class="text-[10px] text-mut mt-0.5">Also: ${escPay(otherNote)}</div>` : ''}
-            </div>
-            ${groupBadge}
-          </div>
-          <div class="space-y-2">${batchRowsHtml}</div>
-          ${bulkActionsHtml}
+    box.innerHTML = visibleGroups.map((g) => `
+      <button type="button" data-open-person="${escPay(g.key)}"
+        class="w-full text-left px-3 py-2.5 rounded-xl bg-main border border-tac hover:border-amber-400/70 hover:bg-card transition flex items-center justify-between gap-2 cursor-pointer">
+        <div class="min-w-0">
+          <div class="font-bold text-white truncate">${escPay(g.name)} <span class="text-acc font-normal">(${escPay(g.phone)})</span></div>
+          <div class="text-[11px] text-sub truncate">${escPay(g.email)}</div>
         </div>
-      `;
-    }).join('');
+        <span class="text-acc text-base font-bold shrink-0">›</span>
+      </button>
+    `).join('');
 
-    box.querySelectorAll('[data-pay-approve], [data-pay-reject]').forEach((btn) => {
+    box.querySelectorAll('[data-open-person]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const isApprove = btn.hasAttribute('data-pay-approve');
-        const paymentId = btn.getAttribute(isApprove ? 'data-pay-approve' : 'data-pay-reject');
-        applyPaymentDecisions([paymentId], isApprove ? 'approve' : 'reject', btn);
-      });
-    });
-
-    box.querySelectorAll('[data-pay-bulk-approve], [data-pay-bulk-reject]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const isApprove = btn.hasAttribute('data-pay-bulk-approve');
-        const ids = (btn.getAttribute(isApprove ? 'data-pay-bulk-approve' : 'data-pay-bulk-reject') || '')
-          .split(',').filter(Boolean);
-        if (ids.length) applyPaymentDecisions(ids, isApprove ? 'approve' : 'reject', btn);
+        selectedPersonKey = btn.getAttribute('data-open-person');
+        renderAdminPayments();
       });
     });
   }
@@ -4892,6 +5015,7 @@ function getBatchMeta(mode) {
   document.querySelectorAll('#adminPayFilterTabs [data-pay-tab]').forEach((tabBtn) => {
     tabBtn.addEventListener('click', () => {
       activePayTab = tabBtn.getAttribute('data-pay-tab');
+      selectedPersonKey = null;
       renderAdminPayments();
     });
   });
@@ -4901,6 +5025,10 @@ function getBatchMeta(mode) {
   const settingsBtn = document.getElementById('openSettingsBtn');
   if (settingsBtn) settingsBtn.addEventListener('click', () => {
     activePayTab = 'pending';
+    selectedPersonKey = null;
+    paySearchQuery = '';
+    const s = document.getElementById('adminPaySearchInput');
+    if (s) s.value = '';
     loadAdminPayments();
   });
 
