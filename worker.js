@@ -189,26 +189,33 @@ export default {
           const rec = await verifyStudent(fb, body.email, body.passHash);
           if (!rec) return json({ error: 'Unauthorized' }, 401);
 
-          const allPayments = (await fbFetch(fb, '/payments')) || {};
-          const myPayments = Object.values(allPayments)
-            .filter((p) => p && p.email === rec.user.email)
-            .map((p) => ({
-              id: p.id,
-              batchKey: p.batchKey,
-              batchName: p.batchName,
-              amount: p.amount,
-              payerUpiId: p.payerUpiId,
-              utrOrConfirmUpi: p.utrOrConfirmUpi,
-              status: p.status,
-              submittedAt: p.submittedAt
-            }));
-
+          const rawPayments = (await fbFetch(fb, '/payments')) || {};
+          const myPayments = [];
+          const studentEmail = String(rec.user.email || '').trim().toLowerCase();
+          for (const [key, p] of Object.entries(rawPayments)) {
+            if (!p || typeof p !== 'object') continue;
+            if (p.status === 'rejected') {
+              await fbFetch(fb, `/payments/${key}`, { method: 'DELETE' });
+              continue;
+            }
+            if (String(p.email || '').trim().toLowerCase() === studentEmail) {
+              myPayments.push({
+                id: p.id || key,
+                batchKey: p.batchKey,
+                batchName: p.batchName,
+                amount: p.amount,
+                payerUpiId: p.payerUpiId,
+                utrOrConfirmUpi: p.utrOrConfirmUpi,
+                status: p.status,
+                submittedAt: p.submittedAt
+              });
+            }
+          }
           return json({
             approvedBatches: rec.user.approvedBatches || [],
             payments: myPayments
           });
         }
-
         // 4. SUBMIT PAYMENT PROOF (STUDENT)
         if (path === '/api/payment/submit' && request.method === 'POST') {
           const body = await request.json().catch(() => ({}));
@@ -301,28 +308,46 @@ export default {
           return json({ ok: true });
         }
 
-        // 8. ADMIN: LIST ALL PAYMENT REQUESTS
+        // 8. ADMIN: LIST ALL PAYMENT REQUESTS (auto-deletes any old rejected records)
         if (path === '/api/admin/payments' && request.method === 'GET') {
           if (!isAdmin(request, env)) return json({ error: 'Unauthorized' }, 401);
           const rawPayments = (await fbFetch(fb, '/payments')) || {};
-          const payments = Object.values(rawPayments).filter(Boolean);
+          const payments = [];
+          for (const [key, p] of Object.entries(rawPayments)) {
+            if (!p || typeof p !== 'object') continue;
+            if (p.status === 'rejected') {
+              await fbFetch(fb, `/payments/${key}`, { method: 'DELETE' });
+              continue;
+            }
+            if (!p.id) p.id = key;
+            payments.push(p);
+          }
           payments.sort((a, b) => String(b.id).localeCompare(String(a.id)));
           return json(payments);
         }
 
-        // 9. ADMIN: APPROVE OR REJECT PAYMENT
+        // 9. ADMIN: APPROVE OR REJECT (PERMANENTLY DELETE) PAYMENT
         if (path === '/api/admin/payments/decision' && request.method === 'POST') {
           if (!isAdmin(request, env)) return json({ error: 'Unauthorized' }, 401);
           const body = await request.json().catch(() => ({}));
           const paymentId = String(body.paymentId || '').trim();
+          if (!paymentId) return json({ error: 'Missing paymentId' }, 400);
           const action = body.action === 'approve' ? 'approve' : 'reject';
 
           const pay = await fbFetch(fb, `/payments/${paymentId}`);
-          if (!pay) return json({ error: 'Payment request not found' }, 404);
+          if (!pay) {
+            return action === 'reject'
+              ? json({ ok: true, status: 'deleted' })
+              : json({ error: 'Payment request not found' }, 404);
+          }
 
-          pay.status = action === 'approve' ? 'approved' : 'rejected';
-          pay.reviewedAt = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
-          await fbFetch(fb, `/payments/${paymentId}`, { method: 'PUT', body: pay });
+          if (action === 'reject') {
+            await fbFetch(fb, `/payments/${paymentId}`, { method: 'DELETE' });
+          } else {
+            pay.status = 'approved';
+            pay.reviewedAt = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+            await fbFetch(fb, `/payments/${paymentId}`, { method: 'PUT', body: pay });
+          }
 
           const userKey = pay.userKey || emailToKey(pay.email);
           const rec = await findUserRecord(fb, userKey);
@@ -336,9 +361,8 @@ export default {
             rec.user.approvedBatches = Array.from(set);
             await fbFetch(fb, `${rec.base}/${rec.key}`, { method: 'PUT', body: rec.user });
           }
-          return json({ ok: true, status: pay.status });
+          return json({ ok: true, status: action === 'reject' ? 'deleted' : 'approved' });
         }
-      }
 
       return env.ASSETS.fetch(request);
     } catch (err) {
