@@ -142,7 +142,41 @@ export default {
         if (!fb) {
           return json({ error: 'Database URL not configured in Worker settings.' }, 500);
         }
+// 0. OFFICIAL ANNOUNCEMENTS (GET PUBLIC, POST/DELETE ADMIN)
+        if (path === '/api/announcements' && request.method === 'GET') {
+          const raw = (await fbFetch(fb, '/announcements')) || {};
+          const list = Object.values(raw).filter(Boolean);
+          list.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+          return json({ announcements: list.slice(0, 50) });
+        }
 
+        if (path === '/api/announcements' && request.method === 'POST') {
+          if (!isAdmin(request, env)) return json({ error: 'Unauthorized' }, 401);
+          const body = await request.json().catch(() => ({}));
+          const title = String(body.title || '').trim();
+          const message = String(body.message || '').trim();
+          if (!message) return json({ error: 'Message cannot be empty.' }, 400);
+
+          const id = 'ann-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+          const item = {
+            id,
+            title: title || 'Official Announcement',
+            message,
+            ts: Date.now(),
+            createdAt: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
+          };
+          await fbFetch(fb, `/announcements/${id}`, { method: 'PUT', body: item });
+          return json({ ok: true, item });
+        }
+
+        if (path === '/api/announcements' && request.method === 'DELETE') {
+          if (!isAdmin(request, env)) return json({ error: 'Unauthorized' }, 401);
+          const body = await request.json().catch(() => ({}));
+          const id = String(body.id || '').trim();
+          if (!id) return json({ error: 'Missing announcement ID.' }, 400);
+          await fbFetch(fb, `/announcements/${id}`, { method: 'DELETE' });
+          return json({ ok: true });
+        }
         // 1. STUDENT SIGNUP
         if (path === '/api/signup' && request.method === 'POST') {
           const body = await request.json().catch(() => ({}));
