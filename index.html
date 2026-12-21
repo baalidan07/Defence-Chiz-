@@ -5110,4 +5110,85 @@ function getBatchMeta(mode) {
   }, true);
 })();
 </script>
+  <script>
+(function () {
+  const SID_KEY = 'ragda_browser_sid_v1';
+  const SESSION_KEY = 'ragda_logged_in_user_v1';
+
+  function getBrowserSid() {
+    try {
+      let sid = localStorage.getItem(SID_KEY);
+      if (!sid) {
+        sid = 'sid-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
+        localStorage.setItem(SID_KEY, sid);
+      }
+      return sid;
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function showWarning(msg) {
+    const authModal = document.getElementById('authGateModal');
+    const authMsg = document.getElementById('authMsg');
+    if (authModal) authModal.classList.remove('hidden');
+    if (authMsg) {
+      authMsg.textContent = msg;
+      authMsg.classList.remove('hidden');
+    }
+  }
+
+  // Attach browser sessionId automatically to auth & access API calls
+  const origFetch = window.fetch.bind(window);
+  window.fetch = async function (input, init) {
+    const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+    const isTracked =
+      url.includes('/api/login') ||
+      url.includes('/api/signup') ||
+      url.includes('/api/user/access') ||
+      url.includes('/api/batch/lectures');
+
+    if (isTracked && init && typeof init.body === 'string') {
+      try {
+        const body = JSON.parse(init.body);
+        body.sessionId = getBrowserSid();
+        init = Object.assign({}, init, { body: JSON.stringify(body) });
+      } catch (e) {}
+    }
+
+    const res = await origFetch(input, init);
+
+    if (res.status === 401 && (url.includes('/api/user/access') || url.includes('/api/batch/lectures'))) {
+      try {
+        const clone = await res.clone().json();
+        if (clone && clone.sessionMismatch) {
+          localStorage.removeItem(SESSION_KEY);
+          showWarning(clone.error || 'Warning: This account is active on another browser.');
+        }
+      } catch (e) {}
+    }
+    return res;
+  };
+
+  // Clear active session on the server when student clicks Log Out
+  document.addEventListener('click', function (e) {
+    if (!e.target || typeof e.target.closest !== 'function') return;
+    if (!e.target.closest('#studentLogoutBtn')) return;
+    try {
+      const sess = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+      if (sess && sess.email) {
+        origFetch('/api/logout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: sess.email,
+            passHash: sess.passHash || '',
+            sessionId: getBrowserSid()
+          })
+        }).catch(function () {});
+      }
+    } catch (err) {}
+  }, true);
+})();
+</script>
 </body></html>
