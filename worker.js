@@ -406,7 +406,7 @@ const reqSid = String(body.sessionId || '').trim();
           }
           return json({ ok: true, status: action === 'reject' ? 'deleted' : 'approved' });
         }
-
+        }
       return env.ASSETS.fetch(request);
     } catch (err) {
       return json({ error: err && err.message ? err.message : 'Server error' }, 500);
