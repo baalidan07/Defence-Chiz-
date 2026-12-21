@@ -5210,7 +5210,30 @@ function getBatchMeta(mode) {
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
   }
+function isStudentLoggedIn() {
+    try {
+      const sess = JSON.parse(localStorage.getItem('ragda_logged_in_user_v1') || 'null');
+      const authModal = document.getElementById('authGateModal');
+      const gateVisible = authModal && !authModal.classList.contains('hidden');
+      return Boolean(sess && sess.email && !gateVisible);
+    } catch (e) {
+      return false;
+    }
+  }
 
+  function syncVisibility() {
+    if (isStudentLoggedIn()) {
+      fab.style.display = 'flex';
+      return true;
+    }
+    fab.style.display = 'none';
+    toast.style.display = 'none';
+    if (isModalOpen) {
+      isModalOpen = false;
+      modal.style.display = 'none';
+    }
+    return false;
+  }
   function getLastSeenTs() {
     try { return Number(localStorage.getItem(SEEN_KEY) || 0); } catch (e) { return 0; }
   }
@@ -5223,7 +5246,7 @@ function getBatchMeta(mode) {
   const fab = document.createElement('button');
   fab.id = 'ragdaAnnounceBtn';
   fab.type = 'button';
-  fab.style.cssText = 'position:fixed;right:18px;bottom:18px;z-index:9900;display:flex;align-items:center;gap:8px;padding:11px 16px;border-radius:999px;border:1px solid #d4af37;background:#142016;color:#f5e6a8;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,0.45);';
+  fab.style.cssText = 'position:fixed;right:18px;bottom:18px;z-index:9900;display:none;align-items:center;gap:8px;padding:11px 16px;border-radius:999px;border:1px solid #d4af37;background:#142016;color:#f5e6a8;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,0.45);';
   fab.innerHTML = '<span>📢 Announcements</span><span id="ragdaAnnounceBadge" style="display:none;background:#dc2626;color:#fff;font-size:11px;font-weight:800;padding:2px 7px;border-radius:999px;">0</span>';
   document.body.appendChild(fab);
 
@@ -5440,11 +5463,21 @@ function getBatchMeta(mode) {
     renderAdminList();
   }
 
-  injectAdminBox();
-  loadAnnouncements(false);
+injectAdminBox();
+  if (syncVisibility()) {
+    loadAnnouncements(false);
+  }
   setInterval(function () {
-    if (!document.hidden) loadAnnouncements(true);
+    if (syncVisibility() && !document.hidden) {
+      loadAnnouncements(true);
+    } else {
+      const adminModal = document.getElementById('controlModal');
+      if (adminModal && !adminModal.classList.contains('hidden')) {
+        loadAnnouncements(false);
+      }
+    }
   }, 6000);
+  setInterval(syncVisibility, 1000);
 })();
 </script>
 </body></html>
