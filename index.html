@@ -5191,4 +5191,260 @@ function getBatchMeta(mode) {
   }, true);
 })();
 </script>
+  <script>
+(function () {
+  if (document.getElementById('ragdaAnnounceBtn')) return;
+
+  const SEEN_KEY = 'ragda_last_seen_ann_ts_v1';
+  let announcements = [];
+  let isModalOpen = false;
+
+  function getAdminPin() {
+    return (document.getElementById('cfgAdminPin')?.value || 'CDSRAGDA07').trim();
+  }
+
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function getLastSeenTs() {
+    try { return Number(localStorage.getItem(SEEN_KEY) || 0); } catch (e) { return 0; }
+  }
+
+  function setLastSeenTs(ts) {
+    try { localStorage.setItem(SEEN_KEY, String(ts || 0)); } catch (e) {}
+  }
+
+  // Floating Student Button
+  const fab = document.createElement('button');
+  fab.id = 'ragdaAnnounceBtn';
+  fab.type = 'button';
+  fab.style.cssText = 'position:fixed;right:18px;bottom:18px;z-index:9900;display:flex;align-items:center;gap:8px;padding:11px 16px;border-radius:999px;border:1px solid #d4af37;background:#142016;color:#f5e6a8;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,0.45);';
+  fab.innerHTML = '<span>📢 Announcements</span><span id="ragdaAnnounceBadge" style="display:none;background:#dc2626;color:#fff;font-size:11px;font-weight:800;padding:2px 7px;border-radius:999px;">0</span>';
+  document.body.appendChild(fab);
+
+  // Student Announcements Popup Modal
+  const modal = document.createElement('div');
+  modal.id = 'ragdaAnnounceModal';
+  modal.style.cssText = 'display:none;position:fixed;inset:0;z-index:9950;background:rgba(0,0,0,0.8);align-items:center;justify-content:center;padding:16px;';
+  modal.innerHTML =
+    '<div style="width:100%;max-width:560px;max-height:85vh;display:flex;flex-direction:column;background:#111b13;border:1px solid #2f4233;border-radius:14px;overflow:hidden;box-shadow:0 16px 40px rgba(0,0,0,0.6);">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid #243326;background:#162218;">' +
+        '<div>' +
+          '<div style="color:#f3d271;font-size:15px;font-weight:800;">Official Announcements</div>' +
+          '<div style="color:#9db09f;font-size:11px;">Live updates from Admin</div>' +
+        '</div>' +
+        '<button type="button" id="ragdaAnnounceClose" style="background:transparent;border:none;color:#cbd5ce;font-size:20px;cursor:pointer;padding:2px 8px;">✕</button>' +
+      '</div>' +
+      '<div id="ragdaAnnounceList" style="padding:14px 18px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;">' +
+        '<div style="color:#9db09f;font-size:13px;">Loading announcements...</div>' +
+      '</div>' +
+    '</div>';
+  document.body.appendChild(modal);
+
+  // Live Toast Banner when a new message arrives while student is on site
+  const toast = document.createElement('div');
+  toast.id = 'ragdaAnnounceToast';
+  toast.style.cssText = 'display:none;position:fixed;right:18px;bottom:72px;z-index:9940;max-width:300px;background:#1b2c1e;border:1px solid #d4af37;border-radius:12px;padding:12px 14px;color:#fff;font-size:12px;box-shadow:0 10px 26px rgba(0,0,0,0.5);cursor:pointer;';
+  document.body.appendChild(toast);
+
+  const badge = document.getElementById('ragdaAnnounceBadge');
+  const listEl = document.getElementById('ragdaAnnounceList');
+  const closeBtn = document.getElementById('ragdaAnnounceClose');
+
+  function updateBadge() {
+    const lastSeen = getLastSeenTs();
+    const unread = announcements.filter((a) => (a.ts || 0) > lastSeen).length;
+    if (unread > 0 && !isModalOpen) {
+      badge.textContent = unread > 9 ? '9+' : String(unread);
+      badge.style.display = 'inline-block';
+    } else {
+      badge.style.display = 'none';
+    }
+  }
+
+  function renderStudentList() {
+    if (!announcements.length) {
+      listEl.innerHTML = '<div style="color:#9db09f;font-size:13px;text-align:center;padding:24px 0;">No announcements posted yet.</div>';
+      return;
+    }
+    listEl.innerHTML = announcements.map((a) => (
+      '<div style="background:#162218;border:1px solid #2a3b2c;border-left:3px solid #d4af37;border-radius:10px;padding:12px 14px;">' +
+        '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:6px;">' +
+          '<div style="color:#f5e6a8;font-size:13px;font-weight:700;">' + escapeHtml(a.title || 'Official Announcement') + '</div>' +
+          '<div style="color:#8ea190;font-size:10px;white-space:nowrap;">' + escapeHtml(a.createdAt || '') + '</div>' +
+        '</div>' +
+        '<div style="color:#e2ece3;font-size:13px;line-height:1.45;white-space:pre-wrap;">' + escapeHtml(a.message || '') + '</div>' +
+      '</div>'
+    )).join('');
+  }
+
+  function renderAdminList() {
+    const box = document.getElementById('ragdaAdminAnnList');
+    if (!box) return;
+    if (!announcements.length) {
+      box.innerHTML = '<div style="color:#9db09f;font-size:12px;">No announcements yet.</div>';
+      return;
+    }
+    box.innerHTML = announcements.map((a) => (
+      '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;background:#111b13;border:1px solid #2a3b2c;border-radius:8px;padding:10px;">' +
+        '<div style="min-width:0;flex:1;">' +
+          '<div style="color:#f5e6a8;font-size:12px;font-weight:700;">' + escapeHtml(a.title || 'Official Announcement') + ' <span style="color:#8ea190;font-weight:400;font-size:10px;">(' + escapeHtml(a.createdAt || '') + ')</span></div>' +
+          '<div style="color:#dce6dd;font-size:12px;margin-top:3px;white-space:pre-wrap;">' + escapeHtml(a.message || '') + '</div>' +
+        '</div>' +
+        '<button type="button" data-del-ann="' + escapeHtml(a.id) + '" style="background:#991b1b;color:#fff;border:none;border-radius:6px;padding:4px 8px;font-size:11px;font-weight:700;cursor:pointer;shrink:0;">Delete</button>' +
+      '</div>'
+    )).join('');
+
+    box.querySelectorAll('[data-del-ann]').forEach((btn) => {
+      btn.addEventListener('click', async function () {
+        const id = btn.getAttribute('data-del-ann');
+        if (!id || !confirm('Delete this announcement?')) return;
+        btn.disabled = true;
+        const res = await fetch('/api/announcements', {
+          method: 'DELETE',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-admin-pin': getAdminPin()
+          },
+          body: JSON.stringify({ id })
+        });
+        if (res.ok) await loadAnnouncements(false);
+        else alert('Failed to delete announcement. Check Admin PIN.');
+      });
+    });
+  }
+
+  function showToast(item) {
+    toast.innerHTML =
+      '<div style="color:#f3d271;font-weight:800;margin-bottom:3px;">📢 New Announcement</div>' +
+      '<div style="color:#e7f0e8;font-weight:600;">' + escapeHtml(item.title || 'Official Announcement') + '</div>' +
+      '<div style="color:#b7c9b9;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">' + escapeHtml(item.message || '') + '</div>';
+    toast.style.display = 'block';
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => { toast.style.display = 'none'; }, 7000);
+  }
+
+  function openModal() {
+    isModalOpen = true;
+    modal.style.display = 'flex';
+    toast.style.display = 'none';
+    if (announcements.length) setLastSeenTs(announcements[0].ts || Date.now());
+    updateBadge();
+    renderStudentList();
+  }
+
+  function closeModal() {
+    isModalOpen = false;
+    modal.style.display = 'none';
+    updateBadge();
+  }
+
+  fab.addEventListener('click', openModal);
+  toast.addEventListener('click', openModal);
+  closeBtn.addEventListener('click', closeModal);
+  modal.addEventListener('click', function (e) {
+    if (e.target === modal) closeModal();
+  });
+
+  async function loadAnnouncements(allowToast) {
+    try {
+      const prevTopId = announcements[0] ? announcements[0].id : null;
+      const res = await fetch('/api/announcements', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      announcements = Array.isArray(data.announcements) ? data.announcements : [];
+
+      if (allowToast && prevTopId && announcements[0] && announcements[0].id !== prevTopId && !isModalOpen) {
+        showToast(announcements[0]);
+      }
+      if (isModalOpen && announcements[0]) {
+        setLastSeenTs(announcements[0].ts || Date.now());
+      }
+      updateBadge();
+      renderStudentList();
+      renderAdminList();
+    } catch (e) {}
+  }
+
+  // Inject Admin Composer inside existing Command Center (#controlModal)
+  function injectAdminBox() {
+    const controlModal = document.getElementById('controlModal');
+    if (!controlModal || document.getElementById('ragdaAdminAnnBox')) return;
+    const container = controlModal.querySelector('.overflow-y-auto') || controlModal.firstElementChild;
+    if (!container) return;
+
+    const panel = document.createElement('div');
+    panel.id = 'ragdaAdminAnnBox';
+    panel.style.cssText = 'margin:16px 0;padding:14px;border:1px solid #d4af3766;border-radius:12px;background:#142117;';
+    panel.innerHTML =
+      '<div style="color:#f3d271;font-size:13px;font-weight:800;margin-bottom:8px;">OFFICIAL ANNOUNCEMENTS (LIVE TO ALL STUDENTS)</div>' +
+      '<input id="ragdaAnnTitleInput" type="text" placeholder="Title (e.g. Today Class Timing Update)" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid #2f4233;background:#0d150f;color:#fff;font-size:12px;margin-bottom:8px;box-sizing:border-box;">' +
+      '<textarea id="ragdaAnnMsgInput" rows="3" placeholder="Type announcement message here..." style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid #2f4233;background:#0d150f;color:#fff;font-size:12px;margin-bottom:8px;resize:vertical;box-sizing:border-box;"></textarea>' +
+      '<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">' +
+        '<button type="button" id="ragdaAnnPostBtn" style="padding:8px 14px;border-radius:8px;border:none;background:#d4af37;color:#111;font-size:12px;font-weight:800;cursor:pointer;">Post Live Announcement</button>' +
+        '<span id="ragdaAnnStatus" style="color:#9db09f;font-size:11px;"></span>' +
+      '</div>' +
+      '<div id="ragdaAdminAnnList" style="display:flex;flex-direction:column;gap:8px;max-height:220px;overflow-y:auto;"></div>';
+
+    container.appendChild(panel);
+
+    document.getElementById('ragdaAnnPostBtn').addEventListener('click', async function () {
+      const btn = this;
+      const titleEl = document.getElementById('ragdaAnnTitleInput');
+      const msgEl = document.getElementById('ragdaAnnMsgInput');
+      const statusEl = document.getElementById('ragdaAnnStatus');
+      const message = (msgEl.value || '').trim();
+      if (!message) {
+        statusEl.textContent = 'Please type a message.';
+        statusEl.style.color = '#f87171';
+        return;
+      }
+      btn.disabled = true;
+      statusEl.textContent = 'Posting...';
+      statusEl.style.color = '#9db09f';
+      try {
+        const res = await fetch('/api/announcements', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-admin-pin': getAdminPin()
+          },
+          body: JSON.stringify({
+            title: (titleEl.value || '').trim(),
+            message
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          titleEl.value = '';
+          msgEl.value = '';
+          statusEl.textContent = 'Posted live!';
+          statusEl.style.color = '#4ade80';
+          await loadAnnouncements(false);
+        } else {
+          statusEl.textContent = data.error || 'Unauthorized (check Admin PIN).';
+          statusEl.style.color = '#f87171';
+        }
+      } catch (e) {
+        statusEl.textContent = 'Network error.';
+        statusEl.style.color = '#f87171';
+      }
+      btn.disabled = false;
+    });
+
+    renderAdminList();
+  }
+
+  injectAdminBox();
+  loadAnnouncements(false);
+  setInterval(function () {
+    if (!document.hidden) loadAnnouncements(true);
+  }, 6000);
+})();
+</script>
 </body></html>
