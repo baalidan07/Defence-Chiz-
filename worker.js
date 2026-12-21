@@ -164,31 +164,68 @@ export default {
             email,
             passHash,
             approvedBatches: [],
+           activeSessionId: String(body.sessionId || '').trim(),
             joinedAt: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
           };
           await fbFetch(fb, `/users/${key}`, { method: 'PUT', body: user });
           return json({ ok: true, name, email, approvedBatches: [] });
         }
 
-        // 2. STUDENT LOGIN
-        if (path === '/api/login' && request.method === 'POST') {
-          const body = await request.json().catch(() => ({}));
-          const rec = await verifyStudent(fb, body.email, body.passHash);
-          if (!rec) return json({ error: 'Wrong password for this email (or clear autofill & try again).' }, 401);
-          return json({
-            name: rec.user.name,
-            email: rec.user.email,
-            phone: rec.user.phone,
-            approvedBatches: rec.user.approvedBatches || []
-          });
-        }
+     // 2. STUDENT LOGIN (SINGLE BROWSER ENFORCEMENT)
+     if (path === '/api/login' && request.method === 'POST') {
+       const body = await request.json().catch(() => ({}));
+       const rec = await verifyStudent(fb, body.email, body.passHash);
+       if (!rec) return json({ error: 'Wrong password for this email (or clear autofill & try again).' }, 401);
+
+       const sessionId = String(body.sessionId || '').trim();
+       const currentActive = String(rec.user.activeSessionId || '').trim();
+
+       if (currentActive && sessionId && currentActive !== sessionId) {
+         return json({
+           error: 'Warning: This ID is already logged in on another browser or device. Please log out there first.'
+         }, 409);
+       }
+
+       if (sessionId && currentActive !== sessionId) {
+         rec.user.activeSessionId = sessionId;
+         await fbFetch(fb, `${rec.base}/${rec.key}`, { method: 'PUT', body: rec.user });
+       }
+
+       return json({
+         name: rec.user.name,
+         email: rec.user.email,
+         phone: rec.user.phone,
+         approvedBatches: rec.user.approvedBatches || [],
+         sessionId: rec.user.activeSessionId || sessionId
+       });
+     }
+
+     // 2b. STUDENT LOGOUT (FREES ACCOUNT FOR ANOTHER BROWSER)
+     if (path === '/api/logout' && request.method === 'POST') {
+       const body = await request.json().catch(() => ({}));
+       const rec = await verifyStudent(fb, body.email, body.passHash);
+       if (rec) {
+         const sessionId = String(body.sessionId || '').trim();
+         if (!rec.user.activeSessionId || rec.user.activeSessionId === sessionId) {
+           rec.user.activeSessionId = '';
+           await fbFetch(fb, `${rec.base}/${rec.key}`, { method: 'PUT', body: rec.user });
+         }
+       }
+       return json({ ok: true });
+     }
 
         // 3. CHECK STUDENT ACCESS & PAYMENT STATUS
         if (path === '/api/user/access' && request.method === 'POST') {
           const body = await request.json().catch(() => ({}));
           const rec = await verifyStudent(fb, body.email, body.passHash);
           if (!rec) return json({ error: 'Unauthorized' }, 401);
-
+const reqSid = String(body.sessionId || '').trim();
+       if (rec.user.activeSessionId && reqSid && rec.user.activeSessionId !== reqSid) {
+         return json({
+           error: 'Warning: This account is active on another browser.',
+           sessionMismatch: true
+         }, 401);
+       }
           const rawPayments = (await fbFetch(fb, '/payments')) || {};
           const myPayments = [];
           const studentEmail = String(rec.user.email || '').trim().toLowerCase();
@@ -264,7 +301,13 @@ export default {
           }
           const rec = await verifyStudent(fb, body.email, body.passHash);
           if (!rec) return json({ error: 'Login required.' }, 401);
-
+const reqSid = String(body.sessionId || '').trim();
+       if (rec.user.activeSessionId && reqSid && rec.user.activeSessionId !== reqSid) {
+         return json({
+           error: 'Warning: This account is active on another browser.',
+           sessionMismatch: true
+         }, 401);
+       }
           const approved = new Set(rec.user.approvedBatches || []);
          const allowedVideos = PROTECTED_VIDEOS.filter((v) =>
          approved.has(v.batch) || (v.batch === 'ota' && approved.has('nda'))
