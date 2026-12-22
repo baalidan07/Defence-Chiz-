@@ -5480,4 +5480,123 @@ injectAdminBox();
   setInterval(syncVisibility, 1000);
 })();
 </script>
+  <style>
+  /* Smooth scrolling everywhere */
+  html {
+    scroll-behavior: smooth;
+  }
+
+  /* Tactical crisp timing curve */
+  :root {
+    --ragda-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Global smooth transitions for interactive controls */
+  button,
+  a,
+  input,
+  textarea,
+  select,
+  [role="button"] {
+    transition:
+      transform 160ms var(--ragda-ease),
+      background-color 200ms var(--ragda-ease),
+      border-color 200ms var(--ragda-ease),
+      color 200ms var(--ragda-ease),
+      box-shadow 220ms var(--ragda-ease),
+      opacity 180ms var(--ragda-ease);
+  }
+
+  /* Subtle tactile press feedback on every click */
+  button:not(:disabled):active,
+  a:active,
+  #ragdaAnnounceBtn:active {
+    transform: scale(0.97) !important;
+  }
+
+  /* Batch cards & subject cards subtle hover lift */
+  #batchesGrid > div,
+  #subjectsGrid button[data-select-subject] {
+    transition:
+      transform 240ms var(--ragda-ease),
+      box-shadow 240ms var(--ragda-ease),
+      border-color 240ms var(--ragda-ease),
+      background-color 200ms var(--ragda-ease);
+  }
+
+  #batchesGrid > div:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(212, 175, 55, 0.25);
+  }
+
+  #subjectsGrid button[data-select-subject]:hover {
+    transform: translateY(-2px);
+  }
+
+  /* Smooth focus glow on inputs */
+  input:focus,
+  textarea:focus,
+  select:focus {
+    outline: none;
+    box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.35);
+    border-color: rgba(212, 175, 55, 0.75) !important;
+  }
+
+  /* Floating Announcements button polish */
+  #ragdaAnnounceBtn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55), 0 0 14px rgba(212, 175, 55, 0.22) !important;
+  }
+
+  /* Modal & Lightbox backdrop fade + inner panel pop-in */
+  @keyframes ragdaFadeIn {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+
+  @keyframes ragdaPopIn {
+    from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  #authGateModal:not(.hidden),
+  #controlModal:not(.hidden),
+  #paymentModal:not(.hidden),
+  #ragdaAnnounceModal[style*="flex"],
+  #proofLightbox[style*="flex"] {
+    animation: ragdaFadeIn 220ms var(--ragda-ease) both;
+  }
+
+  #authGateModal:not(.hidden) > div,
+  #controlModal:not(.hidden) > div,
+  #paymentModal:not(.hidden) > div,
+  #ragdaAnnounceModal[style*="flex"] > div,
+  #proofLightbox[style*="flex"] > img {
+    animation: ragdaPopIn 260ms var(--ragda-ease) both;
+  }
+
+  /* Smooth entrance for the Lecture Hub & Live Toast */
+  #kilo-hub:not(.hidden) {
+    animation: ragdaFadeIn 280ms var(--ragda-ease) both;
+  }
+
+  #ragdaAnnounceToast[style*="block"] {
+    animation: ragdaPopIn 240ms var(--ragda-ease) both;
+  }
+
+  /* Respect users who turn off motion on their phone/PC */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+</style>
 </body></html>
