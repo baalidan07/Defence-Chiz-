@@ -5649,4 +5649,33 @@ injectAdminBox();
     letter-spacing: 0.04em !important;
   }
 </style>
+  <style>
+  /* Common styling for all 3 batch card backgrounds */
+  #batchesGrid > div {
+    background-size: cover !important;
+    background-position: center !important;
+    background-repeat: no-repeat !important;
+  }
+
+  /* 1. KILO OTA BATCH (CDS-1 2027) */
+  #batchesGrid > div:nth-child(1) {
+    background-image:
+      linear-gradient(135deg, rgba(14, 24, 16, 0.88) 0%, rgba(14, 24, 16, 0.68) 100%),
+      url('./ota-bg.jpg') !important;
+  }
+
+  /* 2. KILO MATH BATCH (CDS-1 2027) */
+  #batchesGrid > div:nth-child(2) {
+    background-image:
+      linear-gradient(135deg, rgba(14, 24, 16, 0.88) 0%, rgba(14, 24, 16, 0.68) 100%),
+      url('./math-bg.jpg') !important;
+  }
+
+  /* 3. LIMA BATCH (NDA-1 2027) */
+  #batchesGrid > div:nth-child(3) {
+    background-image:
+      linear-gradient(135deg, rgba(14, 24, 16, 0.88) 0%, rgba(14, 24, 16, 0.68) 100%),
+      url('./nda-bg.jpg') !important;
+  }
+</style>
 </body></html>
