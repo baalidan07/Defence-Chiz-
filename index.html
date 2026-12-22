@@ -5711,4 +5711,19 @@ injectAdminBox();
   document.addEventListener('DOMContentLoaded', removeMarkedSections);
 })();
 </script>
+  <script>
+(function () {
+  function syncVaultLabel() {
+    const hub = document.getElementById('kilo-hub');
+    if (!hub) return;
+    const isLima = (hub.textContent || '').toUpperCase().includes('LIMA BATCH');
+    hub.querySelectorAll('div, span, p').forEach(function (el) {
+      if (el.children.length === 0 && (el.textContent || '').toUpperCase().includes('SUBJECT-WISE VAULT')) {
+        el.parentElement.style.display = isLima ? 'none' : '';
+      }
+    });
+  }
+  setInterval(syncVaultLabel, 400);
+})();
+</script>
 </body></html>
