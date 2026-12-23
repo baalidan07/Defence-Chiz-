@@ -5711,5 +5711,17 @@ injectAdminBox();
   document.addEventListener('DOMContentLoaded', removeMarkedSections);
 })();
 </script>
- 
+<script>
+(function () {
+  var DATA_URL = "https://ragda-journey.baalidan07.workers.dev/data.json";
+  function applyDataUrl() {
+    var input = document.getElementById("cfgDataJsonUrl");
+    if (input && !input.value) {
+      input.value = DATA_URL;
+    }
+  }
+  document.addEventListener("DOMContentLoaded", applyDataUrl);
+  window.addEventListener("load", applyDataUrl);
+})();
+</script> 
 </body></html>
