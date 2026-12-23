@@ -350,7 +350,7 @@ header > div:first-child > div:last-child {
     </section>
 
     <!-- CDS KILO BATCH SUBJECT-WISE VIDEO HUB -->
-    <section id="kilo-hub" class="py-12 sm:py-16 tactical-grid border-b border-tac">
+    <section id="kilo-hub" class="hidden py-12 sm:py-16 tactical-grid border-b border-tac">
       <div class="max-w-7xl mx-auto px-4 space-y-6">
         <!-- Section Header -->
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -5188,6 +5188,15 @@ injectAdminBox();
   document.addEventListener('DOMContentLoaded', removeMarkedSections);
 })();
 </script>
- 
-
+<script>
+(function () {
+  function showHomeOnBaseUrl() {
+    if (window.location.hash.includes('kilo-hub')) return;
+    var hub = document.getElementById('kilo-hub');
+    if (hub) hub.classList.add('hidden');
+  }
+  showHomeOnBaseUrl();
+  document.addEventListener('DOMContentLoaded', showHomeOnBaseUrl);
+})();
+</script>
 </body></html>
