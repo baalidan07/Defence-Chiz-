@@ -5190,13 +5190,22 @@ injectAdminBox();
 </script>
 <script>
 (function () {
-  function showHomeOnBaseUrl() {
+  function restoreHomeOnBaseUrl() {
     if (window.location.hash.includes('kilo-hub')) return;
-    var hub = document.getElementById('kilo-hub');
-    if (hub) hub.classList.add('hidden');
+    if (typeof window.closeKiloPage === 'function') {
+      window.closeKiloPage();
+    } else {
+      var hub = document.getElementById('kilo-hub');
+      if (hub) hub.classList.add('hidden');
+      document.querySelectorAll('main > section').forEach(function (sec) {
+        if (sec.id !== 'kilo-hub' && sec.id !== 'why-us') {
+          sec.classList.remove('hidden');
+        }
+      });
+    }
   }
-  showHomeOnBaseUrl();
-  document.addEventListener('DOMContentLoaded', showHomeOnBaseUrl);
+  document.addEventListener('DOMContentLoaded', restoreHomeOnBaseUrl);
+  window.addEventListener('load', restoreHomeOnBaseUrl);
 })();
 </script>
 </body></html>
