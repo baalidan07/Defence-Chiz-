@@ -154,8 +154,19 @@
 #subjectsGrid button[data-select-subject="sub-1797130189316"] > div:last-child {
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
 }
-#subjectsGrid button:nth-child(3) {
-  background-image: linear-gradient(rgba(10, 16, 11, 0.65), rgba(10, 16, 11, 0.88)), url('./geography.jpg');
+#subjectsGrid button[data-select-subject="sub-1797130631350"] {
+  background-image: linear-gradient(rgba(10, 16, 11, 0.16), rgba(10, 16, 11, 0.48)), url('./geography-v2.png') !important;
+  background-size: cover !important;
+  background-position: center !important;
+  background-color: #0f1610;
+  min-height: 112px;
+}
+#subjectsGrid button[data-select-subject="sub-1797130631350"] .font-bold.text-sm {
+  visibility: hidden;
+  margin: 12px 0;
+}
+#subjectsGrid button[data-select-subject="sub-1797130631350"] > div:last-child {
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
 }
 #subjectsGrid button:nth-child(4) {
   background-image: linear-gradient(rgba(10, 16, 11, 0.65), rgba(10, 16, 11, 0.88)), url('./english.jpg');
