@@ -4257,7 +4257,6 @@ document.querySelectorAll('a[href="#home"], a[href="#live-batches"], a[href="#wh
     const modal = document.getElementById('authGateModal');
     if (modal) modal.classList.remove('hidden');
   });
-
   syncProfileUI();
   setInterval(syncProfileUI, 800);
 })();
@@ -4265,7 +4264,7 @@ document.querySelectorAll('a[href="#home"], a[href="#live-batches"], a[href="#wh
 
   <script>
 (function () {
-  var targetTime = new Date('2027-04-09T09:00:00+05:30').getTime();
+  var targetTime = new Date('2027-04-11T09:00:00+05:30').getTime();
   function pad(n) {
     return n < 10 ? '0' + n : String(n);
   }
